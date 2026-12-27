@@ -1,0 +1,98 @@
+# SADECE SENTETİK MOCK TESTİ. Üretim şeritleri, fiziksel limitler veya optimum
+# katsayılar değildir. Boyut, özelliklerden türetilir; model girdi kararı yoktur.
+[state]
+version = "synthetic-measurements-v2"
+state_version = "synthetic-state-v1"
+lane_ordering = ["synthetic_0", "synthetic_1", "synthetic_2", "synthetic_3", "synthetic_4", "synthetic_5", "synthetic_6", "synthetic_7"]
+dtype = "float32"
+queue_unit = "vehicles"
+is_synthetic = true
+
+[[state.features]]
+field = "vehicle_count"
+per_lane = true
+minimum = 0
+maximum = 100
+unit = "vehicles"
+[state.features.normalization]
+strategy = "scale"
+scale = 20
+
+[[state.features]]
+field = "queue_length"
+per_lane = true
+minimum = 0
+maximum = 100
+unit = "vehicles"
+[state.features.normalization]
+strategy = "scale"
+scale = 10
+
+[[state.features]]
+field = "waiting_seconds"
+per_lane = true
+minimum = 0
+maximum = 1000
+unit = "seconds"
+[state.features.normalization]
+strategy = "scale"
+scale = 100
+
+[[state.features]]
+field = "current_target_green_phase"
+per_lane = false
+minimum = 0
+maximum = 9
+unit = "phase_id"
+encoding = "one_hot"
+categories = [0, 3, 6, 9]
+[state.features.normalization]
+strategy = "identity"
+
+[[state.features]]
+field = "elapsed_phase_seconds"
+per_lane = false
+minimum = 0
+maximum = 60
+unit = "seconds"
+[state.features.normalization]
+strategy = "minmax"
+minimum = 0
+maximum = 60
+
+[reward]
+version = "synthetic-weighted-v1"
+measurement_schema_version = "synthetic-measurements-v2"
+is_synthetic = true
+
+[reward.waiting]
+enabled = true
+weight = 0.1
+unit = "seconds"
+aggregation = "sum"
+measurement_mode = "cumulative"
+definition = "Sabit başlangıçtan beri şerit başına toplam bekleme artışı sayacı; sentetik ve monoton."
+
+[reward.queue]
+enabled = true
+weight = 0.2
+unit = "vehicles"
+aggregation = "sum"
+measurement_mode = "snapshot"
+definition = "Karar sonundaki kuyruktaki araç sayısı; şeritler üzerinde toplam; sentetik."
+
+[reward.throughput]
+enabled = true
+weight = 1.5
+unit = "vehicles"
+aggregation = "total"
+measurement_mode = "cumulative"
+definition = "Sabit başlangıçtan beri kavşaktan çıkan araçların toplam sayacı; sentetik."
+
+[reward.switching]
+enabled = true
+weight = 0.7
+unit = "switches"
+aggregation = "indicator"
+measurement_mode = "applied"
+definition = "Önceki doğrulanmış yeşil hedeften uygulandığı bildirilen yeni yeşil hedefe değişim; sentetik."
