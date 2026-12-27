@@ -1,0 +1,76 @@
+# Geçici simülasyon adapter sözleşmesi
+
+Bu metin Meryem'in onayına sunulan tasarımdır. Üretim TraCI bağlantısı yoktur.
+Meryem'in güvenlik katmanı ve ölçüm sistemi tamamlanmadan üretim adapteri
+yazılmamalı; AI yalnızca izinli yeşil hedef talebi iletmelidir. Doğrudan SUMO
+sinyal durumu veya fazı değiştiren bir çağrı bu AI modülünde yoktur.
+
+## İşlemler
+
+| İşlem | Önerilen davranış |
+|---|---|
+| initialize(scenario, seed) | Senaryo ve tohum seçimi, kaynakların hazırlanması |
+| reset() | Seçilmiş senaryoyu/tohumu sıfırla, ilk yapılandırılmış gözlemi döndür |
+| get_observation() | Son gözlemi oku; ölçüm eksikliği sıfır yerine None |
+| get_valid_actions() | Geçerli DQN indeksleri; boş küme mümkün |
+| request_action(index) | Konfigürasyondaki indeks→yeşil hedef eşlemesini kullan |
+| request_target_phase(phase) | Yalnızca eşlemedeki hedefi güvenlik katmanına talep et |
+| advance() | Simülasyonu anlaşılacak süre kadar ilerlet, StepResult döndür |
+| close() | Süreci/bağlantıyı kapat ve kaynakları serbest bırak |
+
+Gerçek advance süresi, reset'te ısınma uygulanması ve eşzamanlılık henüz
+belirlenmedi. Mock advance yalnızca bir sonraki sentetik kareye geçer.
+Mock yaşam döngüsü new→ready→running→terminated; reset ready/running/terminated
+durumlarından running'e döner. close her durumdan kullanılabilir ve idempotenttir.
+Kapandıktan sonra tekrar initialize edilmez. Üretim yaşam döngüsü onay bekler.
+
+İlk öneri: 0→0, 1→3, 2→6, 3→9. Eşleme konfigürasyondadır ve onaysızdır.
+Sarı/all-red hedef olarak kabul edilmez; gerçek geçişi güvenlik katmanı yönetir.
+Gerçek geçerli eylemleri AI hesaplamaz. Boş kümede rastgele eylem seçilmez;
+karar ertelenmesi/ilerletme davranışı ekipçe kesinleştirilmelidir.
+
+PhaseRequest eylem indeksini ve hedefi taşır. ActionFeedback isteği, applied /
+deferred / overridden / rejected durumunu, varsa uygulanan yeşil hedefi ve
+gerekçeyi taşır. Anlık sinyal fazı ayrı Observation alanıdır: uygulanan yeşil
+hedef ile geçiş sırasındaki anlık sarı/all-red faz aynı kavram değildir.
+StepResult sonlanma, kesilme, neden ve mock işaretini taşır. Gerçek güvenlik
+ihlali AdapterError alt türü/kodu ile görünür kılınmalı, başarıya çevrilmemeli;
+tam hata kodları ve kurtarma sorumluluğu henüz belirlenmedi.
+
+## Gözlem ve ölçümler
+
+| Alan | Birim / doğrulanacak tanım |
+|---|---|
+| lanes[].lane_id | Gerçek SUMO kimliği; adlar ve sıra Meryem'den alınacak |
+| vehicle_count | Tamsayı araç; şerit üzerindeki anlık mı, geçen mi? |
+| queue_length | vehicles veya meters açıkça belirtilir; durma eşiği ve kuyruk tanımı onaysız |
+| waiting_seconds | Saniye; anlık/toplam/birikimli ve araç→şerit agregasyonu onaysız |
+| current_signal_phase | SUMO faz indeksi; geçiş fazlarını da içerebilir |
+| elapsed_phase_seconds | Saniye; sayacın hangi değişimde sıfırlandığı doğrulanacak |
+| throughput_vehicles | Opsiyonel tamsayı araç; ölçüm penceresi ve çıkış kesiti onaysız |
+| simulation_time_seconds | SUMO başlangıcından itibaren saniye |
+| measurement_window | Başlangıç/bitiş saniyesi ve is_warmup; aralık uçları onaysız |
+| schema_version | Ölçüm tanımlarını da bağlayan ortak sürüm; gerçek sürüm onaysız |
+
+Eksik ölçüm None'dır; sıfır trafik olarak yorumlanmaz. Üretim adapteri gerçek
+şerit sayısı/sırasını ve ölçüm şemasını doğrulamalı. Observation yapısı özellik
+vektörünü, normalizasyonu, ödülü veya boyutu belirlemez. Farklı birimler veya
+tanımlar şema sürümü değişimi gerektirir. CSV kolonları henüz tanımlı değildir.
+
+## Meryem'e teknik sorular
+
+1. Sekiz giriş şeridinin tam SUMO kimlikleri ve kanonik sırası nedir?
+2. Araç sayısı anlık hangi kesiti kapsıyor; kuyruk birimi, hız eşiği ve bekleme
+   sayacı/agregasyonu nedir; throughput hangi pencere ve çıkışlarda ölçülüyor?
+3. 0/3/6/9 yeşil hareket grupları ve 0→0,1→3,2→6,3→9 eşlemesi onaylı mı?
+4. Karar aralığı ve SUMO adım süresi nedir; advance kaç adım ilerletecek?
+5. Güvenlik katmanının talep/metot arayüzü nedir? Aynı yeşil talebi uzatır mı;
+   minimum/maksimum yeşil, sarı/all-red süreleri ve geçişte karar davranışı nedir?
+6. Geçerli eylemler nasıl bildirilecek? Talep ertelenir/override/reddedilirse
+   istenen ve uygulanan hedef hangi zaman damgası ve gerekçe ile dönecek?
+7. reset tüm simülasyonu yeniden başlatıyor mu; seed ve senaryo nasıl yükleniyor;
+   süre sonu, erken bitiş, teleportun veya güvenlik hatasının sonlanma anlamı nedir?
+8. Isınmada hangi kontrolcü çalışacak; ölçümler ne zaman sıfırlanacak; pencere
+   aralıkları, kalan araçlar ve CSV kolon/birim/sürüm sözleşmesi nedir?
+9. Python 3.11.18 ile SUMO/TraCI 1.29.0 ekip ortamında uyumlu mu; gerçek dosyalar
+   ve mevcut sınırlı headless doğrulama komutu hangi dala ne zaman eklenecek?

@@ -1,0 +1,29 @@
+"""Controlled errors exposed by AI-P0 components."""
+
+
+class AIError(Exception):
+    """Base error for the AI module."""
+
+
+class ConfigurationError(AIError, ValueError):
+    """Missing, malformed or inconsistent configuration."""
+
+
+class AdapterError(AIError):
+    """Adapter operation failed; never implies a successful simulation step."""
+
+
+class LifecycleError(AdapterError):
+    """Operation is incompatible with the adapter lifecycle."""
+
+
+class ActionError(AdapterError, ValueError):
+    """Unsupported action, target phase or scripted mask."""
+
+
+class ObservationError(AdapterError, ValueError):
+    """Observation violates the provisional structural contract."""
+
+
+class DependencyError(AIError):
+    """Required runtime dependency is unavailable or incompatible."""
