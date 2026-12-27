@@ -1,7 +1,15 @@
-# AI-P1, Python 3.11 / macOS arm64 üzerinde doğrulanan sürümler.
+# AI-P1/P3, Python 3.11 / macOS arm64 üzerinde doğrulanan sürümler.
 # Ortak ekip veya tüm platformlar için lock dosyası değildir.
 gymnasium==1.4.0
 numpy==2.4.6
 cloudpickle==3.1.3
 typing_extensions==4.16.0
 Farama-Notifications==0.0.6
+torch==2.16.0
+filelock==4.7.0
+fsspec==2026.9.0
+networkx==3.6.1
+sympy==1.14.0
+mpmath==1.3.0
+Jinja2==3.1.6
+MarkupSafe==3.0.4

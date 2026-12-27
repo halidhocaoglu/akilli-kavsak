@@ -104,3 +104,13 @@ denetimine dahil edilmelidir. Yalnızca 29 boyutu eşitlemek yeterli değildir.
 Üretim input boyutu hâlâ onaysızdır. Fitted normalizasyon uygulanmadığından
 saklanacak öğrenilmiş istatistik yoktur. Ödül ağırlık/mod/tanım metadata'sı da
 deney konfigürasyonuna bağlanmalı. Servis, model veya checkpoint oluşturulmadı.
+
+## AI-P3 ajan durumu ve çıkarım sınırı
+
+Standart DQN ajanının `predict` işlemi greedy ve maskelidir; epsilon, replay,
+optimizer, RNG veya sayaç değiştirmez. Bu yalnızca yerel sınıf arayüzüdür; backend
+servisi veya eğitilmiş trafik modeli değildir. Validation/evaluation bağlamında
+öğrenme işlemleri reddedilir. `agent.state_dict()` gelecekteki checkpoint için
+izole network/optimizer/replay/RNG/config/schema durumunu verir; dosya yükleme ve
+checkpoint lifecycle AI-P4'e aittir. Halid ile artifact biçimi ve tam metadata
+uyumluluk denetimi hâlâ onay bekler. Checkpoint üretilmedi.

@@ -1,4 +1,4 @@
-# Akıllı Kavşak — AI-P0 / AI-P1 / AI-P2
+# Akıllı Kavşak — AI-P0 / AI-P1 / AI-P2 / AI-P3
 
 İstinye Üniversitesi Yazılım Mühendisliği bitirme projesinin Oğuz'a ait AI temeli.
 Amaç, tek dört kollu kavşakta pekiştirmeli öğrenme ile sinyalizasyonun bilimsel
@@ -6,7 +6,9 @@ olarak değerlendirilmesine hazırlıktır. Gerçek trafik altyapısı kapsam d�
 AI-P0 yapılandırma ve geçici arayüz temelini; AI-P1 mevcut adapter üzerinden
 Gymnasium ortamını kapsar. AI-P2 yapılandırılabilir durum/normalizasyon, eylem
 kodlama ve geçici ağırlıklı ödül adayını ekler. Doğrulama deterministik mock ile
-sınırlıdır; gerçek SUMO entegrasyonu veya bilimsel doğrulama değildir.
+sınırlıdır; gerçek SUMO entegrasyonu veya bilimsel doğrulama değildir. AI-P3,
+bağımsız test edilebilir standart DQN ajanı ve tek optimizer adımını ekler;
+tam eğitim döngüsü içermez.
 
 Oğuz: RL ortamı, durum/eylem/ödül tasarımı, DQN, eğitim, çıkarım ve AI testleri.
 Meryem: SUMO ağı, talep, senaryolar, TraCI, ölçümler, baz kontrolcüler ve bağımsız
@@ -31,8 +33,9 @@ Ekip daha eski sürüm seçerse bu bağımlılık kararı yeniden ele alınmalı
 AI-P1 için Gymnasium 1.4.0 ve NumPy 2.4.6; test için pytest 9.2.0 kullanılır.
 Çözülen çalışma zamanı sürümleri `requirements-runtime.txt` içinde kayıtlıdır;
 bu dosya ortak ekip/çok platformlu lock değildir. SUMO/TraCI paketlerinin
-çalışan 1.29.0 sürümleri korunmuştur. CPU varsayılandır. PyTorch henüz kurulmadı;
-MPS ve PyTorch CPU işlemi bu teslimde doğrulanmış değildir.
+çalışan 1.29.0 sürümleri korunmuştur. AI-P3 için PyTorch 2.16.0 mevcut `.venv`
+içine kuruldu; NumPy 2.4.6 ile dönüşüm ve CPU/MPS ileri-geri yayılım doğrulandı.
+CPU varsayılandır; açık MPS isteği kullanılamıyorsa sessiz fallback yapılmaz.
 
 Kaynak kod değiştikten sonra yerel paketi aynı komutla yeniden kurun. Bu
 çalıştırma ortamında editable kurulumun import kancası etkinleşmediği için
@@ -85,3 +88,24 @@ minmax parametreleriyle yapılır; fit, veri sızıntısı veya sessiz kırpma y
 Gözlem ve ödül seçimleri üretim için onay bekliyor. Aday ödül ayrıntıları
 `step` sonucundaki `info["reward_breakdown"]` alanındadır. Durum, eylem ve ödül
 ayarları `candidate.to_metadata()` ile JSON'a uygun biçimde alınabilir.
+
+AI-P3 bileşenleri `rl_engine.dqn` altındadır. `load_dqn_config` ayrı
+`configs/dqn_candidate.toml` araştırma adayını okur. `DQNAgent.from_env(env,
+settings, seed=...)` mevcut schema/action alanlarını kullanır; 29/4 varsaymaz.
+`select_action` geçerli maskeyle epsilon-greedy seçim; `predict` eğitim durumunu
+değiştirmeyen greedy çıkarımdır. `remember` selected/requested eylem indeksini
+saklar; applied faz indeks yerine yazılmaz. `optimize` minimum replay boyutundan
+sonra yalnızca bir minibatch güncellemesi yapar. Bölüm yönetimi AI-P4'e bırakıldı.
+
+ReplayTransition son gözlemin kaynağını açıkça `step` veya `final` olarak ister.
+Auto-reset gözlemi reddedilir. Gerçek terminal bootstrap yapmaz; yalnızca
+truncated olan geçiş, doğrulanmış final gözlem ve devam maskesi gerektirir.
+Mevcut ortam bitişte action_mask'i boşalttığından, zaman sınırında bu boş maske
+devam maskesi diye kullanılamaz. Eksik devam bilgisi açık ReplayError üretir;
+üretim sözleşmesi/AI-P4 entegrasyonu bunu tamamlamalıdır.
+
+Codex sandbox içinde PyTorch/oneDNN ARM64 importu Xbyak hatasıyla abort etti.
+Aynı paket sandbox dışında CPU ve MPS ile çalıştı; testler Codex'in onaylı
+sandbox dışı komutuyla doğrulandı. Yerel terminal/VSCode için paket veya global
+ayar değişikliği gerekmedi. Sonuçlar ve çalıştırılan komutlar
+[geliştirme kaydında](docs/AI_DEVELOPMENT_PLAN.md#ai-p3-doğrulama-ve-teslim-kaydı).

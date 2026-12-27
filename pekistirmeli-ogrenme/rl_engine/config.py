@@ -98,6 +98,23 @@ class ExperimentProtocol:
             raise ConfigurationError("Traffic demand must be identified as hypothetical")
 
 
+def validate_context_seed(protocol: ExperimentProtocol, context: str, seed: int) -> int:
+    """Shared environment/agent policy; no random replacement of protected seeds."""
+    if not isinstance(protocol, ExperimentProtocol) or context not in ("mock_test", "training", "validation", "evaluation"):
+        raise ConfigurationError("An explicit experiment protocol and valid context are required")
+    if type(seed) is not int or seed < 0:
+        raise ConfigurationError("Episode seed must be a non-negative integer")
+    if context in ("training", "validation"):
+        if seed in protocol.reserved_evaluation_seeds:
+            raise ConfigurationError("Reserved final evaluation seed cannot be used for training or validation")
+        allowed = protocol.training_seeds if context == "training" else protocol.validation_seeds
+        if seed not in allowed:
+            raise ConfigurationError(f"Seed must be explicitly configured for {context}; an empty seed list does not authorize training")
+    elif context == "evaluation" and seed not in protocol.reserved_evaluation_seeds:
+        raise ConfigurationError("Final evaluation requires a reserved evaluation seed")
+    return seed
+
+
 @dataclass(frozen=True)
 class UnresolvedIntegration:
     lane_ids: tuple[str, ...] | None = None

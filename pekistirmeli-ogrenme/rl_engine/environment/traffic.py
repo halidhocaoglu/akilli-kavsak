@@ -13,7 +13,7 @@ import numpy as np
 
 from ..adapters.contract import ActionFeedback, Observation, PhaseRequest, SimulationAdapter, StepResult
 from ..actions import ActionCodec
-from ..config import AIConfig
+from ..config import AIConfig, validate_context_seed
 from ..errors import ActionError, AdapterError, ConfigurationError, LifecycleError, ObservationError, RewardError
 from ..rewards import RewardCalculator, RewardEvaluation
 from .schema import ObservationSchema
@@ -84,18 +84,7 @@ class TrafficSignalEnv(gym.Env[np.ndarray, int]):
         return self._raw.simulation_time_seconds
 
     def _validate_seed(self, seed: int) -> int:
-        if type(seed) is not int or seed < 0:
-            raise ConfigurationError("Episode seed must be a non-negative integer")
-        protocol = self.config.experiment_protocol
-        if self.context in (EpisodeContext.TRAINING, EpisodeContext.VALIDATION):
-            if seed in protocol.reserved_evaluation_seeds:
-                raise ConfigurationError("Reserved final evaluation seed cannot be used for training or validation")
-            allowed = protocol.training_seeds if self.context is EpisodeContext.TRAINING else protocol.validation_seeds
-            if seed not in allowed:
-                raise ConfigurationError(f"Seed must be explicitly configured for {self.context.value}; an empty seed list does not authorize training")
-        elif self.context is EpisodeContext.EVALUATION and seed not in protocol.reserved_evaluation_seeds:
-            raise ConfigurationError("Final evaluation requires a reserved evaluation seed")
-        return seed
+        return validate_context_seed(self.config.experiment_protocol, self.context.value, seed)
 
     def _release_adapter(self) -> None:
         if self._adapter is not None:

@@ -1,0 +1,21 @@
+# Geçici araştırma adayı: bilimsel optimizasyon veya trafik sonucu değildir.
+# Girdi/çıktı boyutu buradan değil, mevcut ortam şeması/eylem alanından alınır.
+[dqn]
+hidden_layers = [128, 128]
+activation = "relu"
+optimizer = "adam"
+learning_rate = 0.001
+gamma = 0.99
+batch_size = 64
+replay_capacity = 100000
+minimum_replay_size = 1000
+epsilon_start = 1.0
+epsilon_minimum = 0.05
+# Decay seçimi/uzunluğu da onaysız adaydır; örnek başlangıç önerisi.
+epsilon_schedule = "linear"
+epsilon_decay_steps = 100000
+target_update_interval = 1000
+loss = "huber"
+huber_delta = 1.0
+gradient_clip_norm = 10.0
+device = "cpu"

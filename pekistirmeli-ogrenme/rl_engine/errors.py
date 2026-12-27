@@ -31,3 +31,11 @@ class DependencyError(AIError):
 
 class RewardError(AIError, ValueError):
     """Reward calculation returned an invalid value."""
+
+
+class ReplayError(AIError, ValueError):
+    """Replay transition, batch or sampling request is invalid."""
+
+
+class DQNError(AIError, RuntimeError):
+    """DQN computation or numerical optimization failed."""

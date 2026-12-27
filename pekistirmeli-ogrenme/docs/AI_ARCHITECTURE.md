@@ -260,3 +260,122 @@ observation_schema_version ve ölçüm şeması sürümünü kullanmalıdır. Re
 bileşenleri isteğe bağlı tanı verisidir. DQN, replay, ağ, eğitim veya backend bu
 fazda uygulanmadı. Üretim gözlem/ödül seçimi, normalizasyon ölçekleri, birimler,
 ölçüm pencereleri ve güvenlik semantiği ekip onayı bekler.
+
+## AI-P3 standart DQN
+
+AI-P3, P2 commit'i 2f547bf üzerine yalnızca AI dizininde kuruldu. Ağ, replay ve
+ajan `rl_engine/dqn/` içinde bağımsız bileşenlerdir. Double/Dueling DQN, öncelikli
+replay veya PPO yoktur. `config.py` içindeki validate_context_seed, ortamın
+önceki seed kuralını aynı mesaj ve davranışla paylaşır; güvenlik/ödül/şema
+seçimleri değiştirilmedi. Eğitim/validasyon listeleri hâlâ boş ve final 1,2,3
+rezervi korunur. Mock test seed'leri gerçek deney seed kararı değildir.
+
+### Ağ ve konfigürasyon
+
+DQNAgent.from_env boyutları mevcut observation_space/schema ve action_space/
+ActionCodec'den alır. Bağımsız constructor da aynı şema/codec'i ister. QNetwork
+float32 Linear→ReLU katmanları ve doğrusal Q çıkışı kullanır; softmax yoktur.
+Tek gözlem ve batch kabul eder; boyut, dtype, cihaz ve sonluluk doğrulanır.
+Şema float64 ise ajan açıkça float32 modele dönüştürür, taşmayı reddeder.
+
+| Parametre | Geçici aday |
+|---|---|
+| Gizli katmanlar / aktivasyon | 128,128 / ReLU |
+| Optimizer / öğrenme oranı | Adam / 0.001 |
+| Gamma | 0.99 |
+| Batch / kapasite / başlangıç replay | 64 / 100000 / 1000 |
+| Epsilon start / minimum | 1.0 / 0.05 |
+| Epsilon schedule / adım | linear / 100000; bu seçim de onaysız araştırma adayı |
+| Target hard update | Her 1000 optimizer adımı |
+| Loss / delta | Huber / 1.0 |
+| Gradient clip norm | 10.0 |
+| Cihaz | CPU; açıkça MPS seçilebilir |
+
+Tüm alanlar DQNConfig ile doğrulanır; batch<=minimum<=kapasite koşulu korunur.
+Schedule ve decay_steps açık parametrelerdir. Linear ve exponential desteklenir;
+her ikisi decay_steps sonunda minimuma ulaşır ve orada kalır. Exponential için
+azalan minimum pozitif olmalı; sabit sıfır schedule mümkündür. Bu değerlerin
+trafik için optimize olduğuna dair herhangi bir iddia yoktur.
+
+Online/target ilk anda eşit ama ayrı storage'a sahiptir. Target eval modunda,
+requires_grad=False ve Adam parametrelerinin dışındadır. Hard sync yalnızca
+başarılı optimizer sayacına bağlıdır; eylem sayısı bu sayacı ilerletmez.
+
+### Replay ve eylem seçimi
+
+ReplayBuffer sabit kapasiteli ring/list kullanır; en eski kaydı siler. Veri
+gözlem, seçilmiş eylem indeksi, reward, next observation, terminated, truncated,
+iki action mask ve son gözlemin kaynağını içerir. Alanlar doğrulanıp kopyalanır;
+örnekler ve state snapshot'ları iç storage'ı değiştiremez. Uniform minibatch
+örneklemesi yerel RNG ile ve replacement olmadan yapılır; her sample için tüm
+buffer kopyalanmaz. Yetersiz replay/sampling açık ReplayError üretir.
+
+ActionCodec maskeleri tekrar kullanılır. Keşif yalnızca geçerli indekslerden
+örnekler; greedy geçersiz Q değerlerini maksimumdan çıkarır. Boş maske hata
+verir, rastgele fallback yoktur. Başarılı `select_action(explore=True)` tam bir
+decision_steps artışı yapar; epsilon seçimden önceki sayaçla hesaplanır. Optimize
+ve remember schedule'ı ilerletmez. `predict` / explore=False RNG, replay,
+optimizer, ağ modları, gradyan veya sayaç değiştirmez; eşit Q'da ilk geçerli indeks
+seçilir. Validation/evaluation bağlamları remember/optimize/keşfe kapalıdır.
+
+Replay eylemi selected/requested indekstir. Ortamın requested/applied faz ve
+override/defer bilgileri info sözleşmesinde ayrıca kalır; applied target replay
+eyleminin yerine konulmaz. remember'ın requested_action_index kontrolü bu
+eşleşmeyi doğrulayabilir. AI-P4 bu tanı bilgilerini deney günlüğüne bağlamalıdır.
+
+### Bellman hedefi ve sayısal kontroller
+
+`y = r + gamma * (1-terminated) * max_valid_a Q_target(s_next,a)`.
+Bu **standart DQN** maksimumudur; online ağ ile next argmax seçilmez. Online
+Q(s,selected_action) gather ile alınır. Target hesabı no_grad altında yapılır;
+gerçek terminal satırlarda target forward ve masked max hiç çağrılmaz. Terminal
+maskesi boş olabilir. Gamma=0 için de hedef hesabında next maximum gereksizdir.
+
+Truncated bayrağı bootstrap'ı tek başına kapatmaz. Replay non-terminal tüm
+geçişlerde, truncated dahil, geçerli next mask ister. Biten bölüm next observation
+kaynağı `final`; devam eden adım `step` olmalıdır. `reset`/auto-reset kaynağı ve
+eksik devam maskesi reddedilir; reward-only hedefe sessiz düşüş yapılmaz. Çağıran
+doğru final verisini sağlamalıdır; ndarray değerlerinden tek başına provenance
+ispatlanamaz. Mevcut ortamın bitiş action_mask=() davranışı korunmuştur. Bu maskeyi
+truncation devam maskesi diye kullanmak hata verir. Üretim adapterinden final
+devam eylemlerini kapatılmadan almak veya açık wrapper final_observation bilgisini
+kullanmak AI-P4 entegrasyon gereksinimidir; güvenli eylem uydurulmadı.
+
+Minibatch için Huber loss, Adam ve global L2 gradient clipping uygulanır. Hedef,
+Q, loss, gradyan, parametre ve Adam state sonluluğu denetlenir. Backward/clip
+hatasında gradyanlar temizlenir; optimizer çalıştırılmaz. Optimizer sırasında
+veya sonrasında hata/non-finite durumunda ajan fail-stop olur; devam etmek için
+yeniden kurma/ileride checkpoint restore gerekir. Sessiz rollback yapılmaz.
+OptimizationMetrics loss, epsilon, seçilmiş Q ve hedef min/mean/max, clip öncesi/
+sonrası norm, update sayısı, sync durumu, batch/replay boyutunu döndürür.
+
+### Cihaz, tekrar üretilebilirlik ve AI-P4 sınırı
+
+PyTorch 2.16.0 cp311/macOS ARM64 wheel'i dry-run sonrası mevcut .venv içine
+kuruldu. NumPy 2.4.6 ve Python 3.11.18 korunarak gerçek NumPy↔Tensor, CPU ileri/
+geri ve MPS ileri/geri işlemleri çalıştırıldı. torch.version.cuda=None; CUDA
+paketi kurulmadı. CPU varsayılandır. Açık MPS isteği kullanılabilir değilse hata
+verilir; CPU'ya sessiz dönüş yoktur. MPS ajan optimizer adımı da test edildi.
+
+Ağ CPU üzerinde kontrollü seed ile kurulur ve çağıranın CPU Torch RNG'si geri
+yüklenir. MPS/CUDA RNG'si seed edilmez. Exploration ve replay ayrı NumPy RNG
+akışları kullanır. CPU initializer'ın fork_rng bölümü eşzamanlı constructor'lar
+için thread-safety garantisi değildir; çoklu worker düzeni AI-P4 tasarımıdır.
+Sürümler/cihazlar arasında bit düzeyinde eşitlik iddiası yoktur; MPS hızlandırması
+zorunlu değildir. Testlerin çoğu CPU'dadır ve cihaz özel iki test MPS'i doğrular.
+
+Bu Codex ortamında PyTorch ARM64 oneDNN/Xbyak importu sandbox içinde abort etti;
+aynı wheel sandbox dışında CPU/MPS ile geçti. Çözüm paket downgrade veya sistem
+ayar değişikliği değil, izinli test çalıştırma koşuluydu. Bu sınırlama raporlandı.
+
+`agent.state_dict()` online/target/optimizer, replay ve RNG durumları, counters,
+seed/context, konfigürasyon, schema/action metadata ve sürümlerin izole CPU
+kopyalarını verir. Gerçek checkpoint dosyası, restore/yükleme akışı veya servis
+uygulanmadı. Tam bölüm döngüsü, warm-up politikası, final-observation/continuation
+mask taşıma, deney loglama, checkpoint yaşam döngüsü, validation planı ve pahalı
+eğitim AI-P4'e bırakılmıştır. Üretim SUMO/ölçüm/güvenlik sözleşmeleri hâlâ açıktır.
+
+Kaynaklar: [PyTorch kurulum](https://pytorch.org/get-started/locally/),
+[PyTorch 2.16 MPS](https://docs.pytorch.org/docs/2.16/notes/mps.html),
+[HuberLoss](https://docs.pytorch.org/docs/2.16/generated/torch.nn.HuberLoss.html),
+[gradient clipping](https://docs.pytorch.org/docs/2.16/generated/torch.nn.utils.clip_grad_norm_.html).

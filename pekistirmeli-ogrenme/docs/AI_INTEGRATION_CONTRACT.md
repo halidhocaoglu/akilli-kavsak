@@ -105,3 +105,18 @@ hangi şema sürümüne bağlanacak? Anlık araç birikmiş bekleme toplamı mon
 sayaç sayılmamalı. Queue birimi, snapshot zamanı, eşik ve ısınmada sayaç yönetimi
 de hâlâ onaysızdır. Adaylar bu farkları açık konfigürasyonla ayırır; üretim CSV
 ve ölçüm tanımı yerine geçmez. Ayrıntılar [AI-P2 mimarisinde](AI_ARCHITECTURE.md#ai-p2-durum-eylem-ve-ödül-adayı).
+
+## AI-P3 final gözlem ve devam maskesi gereksinimi
+
+DQN için gerçek terminal ile yalnızca zaman sınırı nedeniyle truncated olan
+geçiş ayrılmalıdır. Truncation sırasında bootstrap yapılabilmesi için doğru final
+gözlem ve aynı final durumuna ait geçerli devam eylemleri gereklidir. Mevcut
+ortamın bölüm sonunda maske boşaltması ve adapteri kapatması değiştirilmedi.
+Boş bitiş maskesi DQN'e devam maskesi diye verilmez; böyle bir replay kaydı açık
+hatayla reddedilir. Meryem ile bu maskenin kapatmadan önce nasıl raporlanacağı ve
+başka kesilme nedenlerinde devam değerinin anlamlı olup olmadığı kararlaştırılmalı.
+
+Replay kaynak etiketi step/final'i açık ister; otomatik reset gözlemi final gibi
+kullanılmaz. DQN herhangi bir SUMO fazına doğrudan müdahale etmez. Replay'deki
+eylem selected/requested indekstir; applied faz, override/defer gerekçeleri info
+üzerinden ayrı taşınır ve ileride deney günlüğünde tutulmalıdır.
