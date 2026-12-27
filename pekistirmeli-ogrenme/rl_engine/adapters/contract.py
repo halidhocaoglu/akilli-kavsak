@@ -54,6 +54,9 @@ class Observation:
     simulation_time_seconds: float
     measurement_window: MeasurementWindow
     throughput_vehicles: int | None = None
+    # Verified active green target, not inferred from an instantaneous transition
+    # phase or the AI's most recent request. Production reporting is provisional.
+    current_target_green_phase: int | None = None
 
     def __post_init__(self):
         if not isinstance(self.schema_version, str) or not self.schema_version.strip():
@@ -82,6 +85,9 @@ class Observation:
         if self.throughput_vehicles is not None:
             if type(self.throughput_vehicles) is not int or self.throughput_vehicles < 0:
                 raise ObservationError("throughput_vehicles must be a non-negative integer or None")
+        if self.current_target_green_phase is not None:
+            if type(self.current_target_green_phase) is not int or self.current_target_green_phase < 0:
+                raise ObservationError("current_target_green_phase must be a non-negative integer or None")
 
 
 class RequestStatus(str, Enum):

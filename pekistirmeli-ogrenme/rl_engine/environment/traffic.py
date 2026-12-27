@@ -4,17 +4,18 @@ from collections.abc import Callable
 from dataclasses import asdict
 from enum import Enum
 import math
-from numbers import Integral, Real
+from numbers import Real
 from typing import NoReturn
 
 import gymnasium as gym
 from gymnasium import spaces
 import numpy as np
 
-from ..adapters.contract import ActionFeedback, Observation, PhaseRequest, RequestStatus, SimulationAdapter, StepResult
+from ..adapters.contract import ActionFeedback, Observation, PhaseRequest, SimulationAdapter, StepResult
+from ..actions import ActionCodec
 from ..config import AIConfig
 from ..errors import ActionError, AdapterError, ConfigurationError, LifecycleError, ObservationError, RewardError
-from ..rewards import RewardCalculator
+from ..rewards import RewardCalculator, RewardEvaluation
 from .schema import ObservationSchema
 
 
@@ -60,7 +61,11 @@ class TrafficSignalEnv(gym.Env[np.ndarray, int]):
         self.time_limit_seconds = time_limit_seconds
         self._factory = adapter_factory
         self._seed = self._validate_seed(default_seed)
-        self.action_space = spaces.Discrete(len(config.provisional_ai.action_mapping))
+        self.actions = ActionCodec.from_config(config)
+        for feature in schema.features:
+            if feature.encoding == "one_hot" and not set(feature.categories).issubset(self.actions.permitted_target_phases):
+                raise ConfigurationError("State one-hot categories must be permitted target green phases")
+        self.action_space = spaces.Discrete(self.actions.count)
         self.observation_space = schema.make_space()
         self._state = EnvironmentState.NEW
         self._adapter: SimulationAdapter | None = None
@@ -107,23 +112,23 @@ class TrafficSignalEnv(gym.Env[np.ndarray, int]):
 
     def _valid_actions(self) -> tuple[int, ...]:
         actions = self._adapter.get_valid_actions()
-        if not isinstance(actions, tuple) or any(type(action) is not int or not 0 <= action < self.action_space.n for action in actions):
-            raise AdapterError("Adapter returned invalid valid-action indices")
-        if len(set(actions)) != len(actions):
-            raise AdapterError("Adapter returned duplicate valid-action indices")
-        return actions
+        try:
+            return self.actions.validate_availability(actions)
+        except ActionError as exc:
+            raise AdapterError(f"Adapter returned invalid valid-action indices: {exc}") from exc
 
     def _info(self, observation: Observation, actions: tuple[int, ...], *, feedback: ActionFeedback | None = None,
               terminated: bool = False, truncated: bool = False, time_limit: bool = False,
               reason: str | None = None) -> dict:
-        mask = np.zeros(self.action_space.n, dtype=np.bool_)
-        mask[list(actions)] = True
-        mapping = self.config.provisional_ai.action_mapping
+        mask = self.actions.mask(actions)
+        mapping = self.actions.mapping
         applied = feedback.applied_target_green_phase if feedback else None
         return {
             "is_mock": self._adapter.is_mock, "reward_is_synthetic": self.reward.is_synthetic,
             "scenario": self._episode_scenario, "seed": self._seed, "context": self.context.value,
-            "observation_schema_version": self.schema.version, "valid_actions": actions, "action_mask": mask,
+            "observation_schema_version": self.schema.output_version, "measurement_schema_version": self.schema.version,
+            "observation_dimension": self.schema.dimension, "action_count": self.actions.count,
+            "valid_actions": actions, "action_mask": mask,
             "simulation_time_seconds": observation.simulation_time_seconds,
             "elapsed_simulation_seconds": observation.simulation_time_seconds - self._start_time,
             "measurement_window": asdict(observation.measurement_window),
@@ -182,35 +187,21 @@ class TrafficSignalEnv(gym.Env[np.ndarray, int]):
             raise AdapterError("Adapter must return StepResult with separate boolean end flags")
         if type(result.is_mock) is not bool or result.is_mock != self._adapter.is_mock:
             raise AdapterError("Adapter result mock label mismatch")
-        feedback = result.feedback
-        if not isinstance(feedback, ActionFeedback) or feedback.requested != requested or not isinstance(feedback.status, RequestStatus):
-            raise AdapterError("Adapter feedback does not match the requested action")
-        if not isinstance(feedback.requested, PhaseRequest) or type(feedback.requested.action_index) is not int or type(feedback.requested.target_green_phase) is not int:
-            raise AdapterError("Adapter feedback must contain a typed phase request")
-        for reason in (result.termination_reason, feedback.reason):
-            if reason is not None and (not isinstance(reason, str) or not reason.strip()):
-                raise AdapterError("Adapter reasons must be non-empty text or None")
-        applied = feedback.applied_target_green_phase
-        if applied is not None and (type(applied) is not int or applied not in self.config.reported_simulation.permitted_target_green_phases):
-            raise AdapterError("Adapter feedback contains an unsupported applied green target")
-        if feedback.status is RequestStatus.APPLIED and applied != requested.target_green_phase:
-            raise AdapterError("APPLIED feedback must match the requested green target")
-        if feedback.status is RequestStatus.OVERRIDDEN and applied is None:
-            raise AdapterError("OVERRIDDEN feedback requires an applied green target")
+        self.actions.validate_feedback(result.feedback, requested)
+        reason = result.termination_reason
+        if reason is not None and (not isinstance(reason, str) or not reason.strip()):
+            raise AdapterError("Adapter reasons must be non-empty text or None")
 
     def step(self, action: int) -> tuple[np.ndarray, float, bool, bool, dict]:
         if self._state is not EnvironmentState.ACTIVE:
             raise LifecycleError(f"Environment step unavailable in state {self._state.value}; reset is required")
-        if isinstance(action, (bool, np.bool_)) or not isinstance(action, Integral) or not self.action_space.contains(action):
-            raise ActionError(f"Invalid discrete action index: {action!r}")
-        action = int(action)
+        requested = self.actions.request(action)
+        action = requested.action_index
         try:
             valid_actions = self._valid_actions()
         except BaseException as error:
             self._fail(error)
-        if action not in valid_actions:
-            raise ActionError("Action is currently unavailable; no target request or simulation advancement performed")
-        requested = PhaseRequest(action, self.config.provisional_ai.action_mapping[action])
+        self.actions.require_available(action, valid_actions)
         try:
             response = self._adapter.request_action(action)
             if not isinstance(response, PhaseRequest) or type(response.action_index) is not int or type(response.target_green_phase) is not int or response != requested:
@@ -220,7 +211,15 @@ class TrafficSignalEnv(gym.Env[np.ndarray, int]):
             vector = self.schema.encode(result.observation)
             if result.observation.simulation_time_seconds <= self._raw.simulation_time_seconds:
                 raise ObservationError("Simulation time must strictly increase after advance")
-            reward = self.reward.calculate(self._raw, result)
+            details = None
+            calculate_details = getattr(self.reward, "calculate_details", None)
+            if callable(calculate_details):
+                details = calculate_details(self._raw, result)
+                if not isinstance(details, RewardEvaluation):
+                    raise RewardError("Detailed reward calculator must return RewardEvaluation")
+                reward = details.total
+            else:
+                reward = self.reward.calculate(self._raw, result)
             if isinstance(reward, (bool, np.bool_)) or not isinstance(reward, Real) or not math.isfinite(reward):
                 raise RewardError("Reward calculator must return a finite real scalar")
             time_limit = self.time_limit_seconds is not None and result.observation.simulation_time_seconds >= self.time_limit_seconds
@@ -229,6 +228,8 @@ class TrafficSignalEnv(gym.Env[np.ndarray, int]):
             reason = result.termination_reason or ("simulation_time_limit" if time_limit else None)
             info = self._info(result.observation, () if done else self._valid_actions(), feedback=result.feedback,
                               terminated=result.terminated, truncated=result.truncated, time_limit=bool(time_limit), reason=reason)
+            if details is not None:
+                info["reward_breakdown"] = details.to_info()
         except BaseException as error:
             self._fail(error)
         self._raw, self._vector = result.observation, vector

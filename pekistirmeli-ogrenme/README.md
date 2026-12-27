@@ -1,10 +1,12 @@
-# Akıllı Kavşak — AI-P0 / AI-P1
+# Akıllı Kavşak — AI-P0 / AI-P1 / AI-P2
 
 İstinye Üniversitesi Yazılım Mühendisliği bitirme projesinin Oğuz'a ait AI temeli.
 Amaç, tek dört kollu kavşakta pekiştirmeli öğrenme ile sinyalizasyonun bilimsel
 olarak değerlendirilmesine hazırlıktır. Gerçek trafik altyapısı kapsam dışındadır.
 AI-P0 yapılandırma ve geçici arayüz temelini; AI-P1 mevcut adapter üzerinden
-Gymnasium ortamını kapsar. Doğrulama deterministik mock ile sınırlıdır.
+Gymnasium ortamını kapsar. AI-P2 yapılandırılabilir durum/normalizasyon, eylem
+kodlama ve geçici ağırlıklı ödül adayını ekler. Doğrulama deterministik mock ile
+sınırlıdır; gerçek SUMO entegrasyonu veya bilimsel doğrulama değildir.
 
 Oğuz: RL ortamı, durum/eylem/ödül tasarımı, DQN, eğitim, çıkarım ve AI testleri.
 Meryem: SUMO ağı, talep, senaryolar, TraCI, ölçümler, baz kontrolcüler ve bağımsız
@@ -68,3 +70,18 @@ Ayrıntılı ortam, seed, kaynak kapatma ve ödül sözleşmeleri
 güncel test sonuçları ve AI-P2 giriş koşulları
 [geliştirme planındadır](docs/AI_DEVELOPMENT_PLAN.md).
 AI-P0 raporu önceki fazın tarihsel kaydı olarak korunmuştur.
+
+AI-P2 için `rl_engine.candidate_config.load_candidate_config(path, config)` mevcut
+AIConfig yanında ayrı ve isteğe bağlı araştırma yapılandırmasını okur.
+`configs/synthetic_candidate.toml` yalnızca sentetik şerit, sınır, ölçek ve ödül
+katsayıları içerir; üretimde otomatik yüklenmez. Dönen `candidate.schema` mevcut
+ortama, `CandidateWeightedReward(candidate.reward)` mevcut ödül arayüzüne verilir.
+Boyut `schema.dimension`, eylem sayısı `env.action_space.n` üzerinden alınır.
+
+Sekiz sentetik şeridin üç şerit özelliği, dört hedef yeşilin one-hot kodlaması
+ve faz süresi örnekte 29 boyut üretir. İki sentetik şeritle aynı gruplar 11 boyut
+üretir; model boyutu sabitlenmedi. Normalizasyon yalnızca açık identity/scale/
+minmax parametreleriyle yapılır; fit, veri sızıntısı veya sessiz kırpma yoktur.
+Gözlem ve ödül seçimleri üretim için onay bekliyor. Aday ödül ayrıntıları
+`step` sonucundaki `info["reward_breakdown"]` alanındadır. Durum, eylem ve ödül
+ayarları `candidate.to_metadata()` ile JSON'a uygun biçimde alınabilir.

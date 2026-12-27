@@ -46,6 +46,7 @@ tam hata kodları ve kurtarma sorumluluğu henüz belirlenmedi.
 | queue_length | vehicles veya meters açıkça belirtilir; durma eşiği ve kuyruk tanımı onaysız |
 | waiting_seconds | Saniye; anlık/toplam/birikimli ve araç→şerit agregasyonu onaysız |
 | current_signal_phase | SUMO faz indeksi; geçiş fazlarını da içerebilir |
+| current_target_green_phase | Opsiyonel doğrulanmış aktif yeşil hedef; talepten veya sarı/all-red indeksinden türetilmez; AI-P2 önerisi |
 | elapsed_phase_seconds | Saniye; sayacın hangi değişimde sıfırlandığı doğrulanacak |
 | throughput_vehicles | Opsiyonel tamsayı araç; ölçüm penceresi ve çıkış kesiti onaysız |
 | simulation_time_seconds | SUMO başlangıcından itibaren saniye |
@@ -89,3 +90,18 @@ anda karar kabul ettiği hâlâ çözülmelidir. Isınma bayrağı info içinde 
 ısınma atlama, sayaç sıfırlama veya ödül biriktirme politikası belirlenmedi.
 Mock senaryosunda sözleşme testleri geçmesi gerçek SUMO entegrasyonu anlamına
 gelmez. Ayrıntılar [ortam mimarisinde](AI_ARCHITECTURE.md#ai-p1-ortam-temeli).
+
+## AI-P2 için ek onaylar
+
+Observation'a opsiyonel current_target_green_phase eklendi; eski adapter ve
+P1 şemaları bu alanı kullanmadan çalışır. Seçilmiş one-hot veya switching adayı
+bu bilgi yoksa hata verir. Meryem bu alanı geçiş boyunca hangi doğrulanmış
+hedefle sağlayacağını; applied/overridden bildiriminin zamanını ve bir advance
+içindeki olası çoklu uygulamaları onaylamalıdır.
+
+Bekleme ve throughput gerçek monoton sayaç mı yoksa yalnızca karar aralığı
+ölçümü mü? Ortak origin, sayaç resetleri, şerit sum/mean tanımı ve pencere uçları
+hangi şema sürümüne bağlanacak? Anlık araç birikmiş bekleme toplamı monoton
+sayaç sayılmamalı. Queue birimi, snapshot zamanı, eşik ve ısınmada sayaç yönetimi
+de hâlâ onaysızdır. Adaylar bu farkları açık konfigürasyonla ayırır; üretim CSV
+ve ölçüm tanımı yerine geçmez. Ayrıntılar [AI-P2 mimarisinde](AI_ARCHITECTURE.md#ai-p2-durum-eylem-ve-ödül-adayı).

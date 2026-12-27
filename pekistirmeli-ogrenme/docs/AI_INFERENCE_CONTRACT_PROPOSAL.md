@@ -93,3 +93,14 @@ Gerçek metadata JSON'u, checkpoint veya sahte eğitim durumu oluşturulmadı.
    backend deney deposunda nasıl tutulacak; dışa aktarım beklentisi nedir?
 6. Docker imajında Python, PyTorch CPU paketi ve SUMO/TraCI sürümleri nasıl
    sabitlenecek; Apple MPS olmadan aynı çıkarım sözleşmesi sağlanacak mı?
+
+## AI-P2 metadata hazırlığı
+
+Araştırma adayının state/action/reward ayarları `candidate.to_metadata()` ile
+alınabilir. Bu bir eğitilmiş model kaydı değildir. Halid ile ileride ölçüm
+şeması sürümü ile işlenmiş gözlem sürümü ayrı tutulmalı; tam özellik sırası,
+birimler, one-hot kategorileri ve sabit normalizasyon parametreleri uyumluluk
+denetimine dahil edilmelidir. Yalnızca 29 boyutu eşitlemek yeterli değildir.
+Üretim input boyutu hâlâ onaysızdır. Fitted normalizasyon uygulanmadığından
+saklanacak öğrenilmiş istatistik yoktur. Ödül ağırlık/mod/tanım metadata'sı da
+deney konfigürasyonuna bağlanmalı. Servis, model veya checkpoint oluşturulmadı.
