@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- TRAFIK ISIGI: 4 yesil faz, her birinden sonra sari ve tum-kirmizi gecis.
+     state icindeki 12 harf, asagidaki linkIndex sirasina gore 12 hareketi gosterir:
+     G = yesil, y = sari, r = kirmizi.
+     Sira: kuzey, dogu, guney, bati; her yon icin (sag, duz, sol).
+     SURELER GECICIDIR: Fixed-Time asamasinda trafik talebine gore hesaplanacak. -->
+<tlLogics>
+    <tlLogic id="center" type="static" programID="0" offset="0">
+        <!-- Kuzey-guney: duz + sag -->
+        <phase duration="30" state="GGrrrrGGrrrr"/>
+        <phase duration="3"  state="yyrrrryyrrrr"/>
+        <phase duration="2"  state="rrrrrrrrrrrr"/>
+        <!-- Kuzey-guney: sola donus -->
+        <phase duration="10" state="rrGrrrrrGrrr"/>
+        <phase duration="3"  state="rryrrrrryrrr"/>
+        <phase duration="2"  state="rrrrrrrrrrrr"/>
+        <!-- Dogu-bati: duz + sag -->
+        <phase duration="30" state="rrrGGrrrrGGr"/>
+        <phase duration="3"  state="rrryyrrrryyr"/>
+        <phase duration="2"  state="rrrrrrrrrrrr"/>
+        <!-- Dogu-bati: sola donus -->
+        <phase duration="10" state="rrrrrGrrrrrG"/>
+        <phase duration="3"  state="rrrrryrrrrry"/>
+        <phase duration="2"  state="rrrrrrrrrrrr"/>
+    </tlLogic>
+
+    <connection from="north_in" to="west_out" fromLane="0" toLane="0" tl="center" linkIndex="0"/>
+    <connection from="north_in" to="south_out" fromLane="0" toLane="0" tl="center" linkIndex="1"/>
+    <connection from="north_in" to="east_out" fromLane="1" toLane="1" tl="center" linkIndex="2"/>
+    <connection from="east_in" to="north_out" fromLane="0" toLane="0" tl="center" linkIndex="3"/>
+    <connection from="east_in" to="west_out" fromLane="0" toLane="0" tl="center" linkIndex="4"/>
+    <connection from="east_in" to="south_out" fromLane="1" toLane="1" tl="center" linkIndex="5"/>
+    <connection from="south_in" to="east_out" fromLane="0" toLane="0" tl="center" linkIndex="6"/>
+    <connection from="south_in" to="north_out" fromLane="0" toLane="0" tl="center" linkIndex="7"/>
+    <connection from="south_in" to="west_out" fromLane="1" toLane="1" tl="center" linkIndex="8"/>
+    <connection from="west_in" to="south_out" fromLane="0" toLane="0" tl="center" linkIndex="9"/>
+    <connection from="west_in" to="east_out" fromLane="0" toLane="0" tl="center" linkIndex="10"/>
+    <connection from="west_in" to="north_out" fromLane="1" toLane="1" tl="center" linkIndex="11"/>
+</tlLogics>

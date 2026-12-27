@@ -1,0 +1,12 @@
+{
+  "note": "Arac sayilari VARSAYIMDIR (arac/saat, her giris kolu icin). Gercek sayim yapilirsa yalnizca bu dosya guncellenir. 1, 2, 3 tohumlari nihai testlere ayrilmistir.",
+  "warmup_s": 300,
+  "measurement_s": 3600,
+  "test_seeds": [1, 2, 3],
+  "turn_ratios": {"right": 0.20, "straight": 0.60, "left": 0.20},
+  "scenarios": {
+    "low":    {"north": 250, "south": 250, "east": 180, "west": 180},
+    "medium": {"north": 500, "south": 500, "east": 350, "west": 350},
+    "high":   {"north": 750, "south": 750, "east": 550, "west": 550}
+  }
+}
