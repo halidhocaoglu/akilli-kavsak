@@ -1,10 +1,10 @@
-# AI-P3 teslimi ve sonraki faza giriş koşulları
+# AI-P4 teslimi ve sonraki faza giriş koşulları
 
 AI-P0 temeli 802feb6, AI-P1 ortamı 9fa7956 ve AI-P2 durum/eylem/ödül temeli
-2f547bf commit'leriyle korunmuştur. AI-P3 bağımsız standart DQN, Q-network,
-uniform replay ve tek minibatch optimizer adımını ekler. Tam eğitim, production
-SUMO entegrasyonu veya backend uygulanmadı; AI-P4 başlatılmadı. Üretim
-state/reward/ölçüm ve güvenlik sözleşmeleri hâlâ onaysızdır.
+2f547bf ve AI-P3 fb2b617 commit'leriyle korunmuştur. AI-P4 mevcut standart DQN
+üzerine bölüm döngüsü, checkpoint/resume, izole validasyon, JSON günlükleri ve
+sınırlı sentetik CLI ekler. Üretim SUMO entegrasyonu, trafik eğitimi veya backend
+uygulanmadı. Üretim state/reward/ölçüm ve güvenlik sözleşmeleri hâlâ onaysızdır.
 
 ## AI-P1 doğrulama kaydı (tarihsel)
 
@@ -238,7 +238,7 @@ Ek salt hesaplama script'i gerçek torch sürümü/CUDA build'i, NumPy dönüş�
 CPU gradyanları ve MPS Linear forward/backward ile paket sürümlerini doğruladı.
 Uzun eğitim, pahalı simülasyon, model artifact'ı veya gerçek SUMO testi yoktur.
 
-## AI-P4 hazırlığı
+## AI-P4 hazırlığı (AI-P3 sonundaki tarihsel kayıt)
 
 Standart ajan temeli hazırdır. AI-P4 bölüm/eğitim orchestration'ı, senaryo-seed
 seçimini, warm-up davranışını, validation planını, deney loglarını, checkpoint
@@ -249,3 +249,85 @@ bilginin güvenlik katmanından kapatmadan önce nasıl alınacağı kararlaşt�
 terminalmiş gibi davranmak veya maske uydurmak çözüm değildir. Üretim ölçüm,
 gözlem, reward ve safety sözleşmeleri Meryem; ortak dependency/artifact/metadata
 entegrasyonu Halid ile kesinleşmelidir. AI-P4 başlatılmadı.
+
+## AI-P4 doğrulama ve teslim kaydı
+
+AI-P4 yerel olarak tamamlandı. Başlangıç/son HEAD
+`fb2b617c1d2ad857d27173160da6983db5680210`, dal `ozellik/yapay-zeka`.
+Commit/stage/push/merge/PR veya credential değişikliği yapılmadı; HTTP 403 için
+çözüm denenmedi. Değişiklikler yalnızca AI dizinindedir; çalışma ağacında 15 yeni
+ve 10 değiştirilmiş dosya vardır. AI-P5 başlatılmadı.
+
+| Kontrol | Gerçek sonuç |
+|---|---|
+| Tüm pytest, `-W error` | **244 passed in 8.65s** |
+| Dağılım | 179 korunmuş regresyon + 65 yeni AI-P4 testi |
+| Başarısız / atlanan / warning | 0 / 0 / 0 |
+| CPU kesintisiz vs 2+2 resume | Ağ/Adam/replay/epsilon/progress ve RNG bit eşit |
+| Validation izolasyonu | Başarı/hata dahil modes, RNG, replay, sayaçlar korundu |
+| Açık CPU→MPS resume | Gerçek optimizer işlemleriyle geçti |
+| pip check | No broken requirements found |
+| git diff --check | Temiz |
+| Gizli bilgi desen taraması / staged dosya | Bulgu yok / boş |
+| Venv, cache, results/checkpoints, .aktrain/.akmodel | Ignore kuralları doğrulandı |
+
+Yeni testler: config/senaryo/seed ayrımı; warm-up/frekans; bölüm/global sınırları;
+selected/applied ayrımı; truncation ve auto-reset final veri; hata/interrupt
+cleanup; checksum/biçim/uyumluluk/güvenli yükleme; yeni ajan üzerinde restore;
+replay ring/sampling; CPU deterministik resume; MPS eşleme; izole validasyon ve
+model seçimi; JSON kayıtları/overwrite koruması; CLI hata ve resume akışları.
+Mevcut sandbox ARM64 PyTorch/Xbyak kısıtı nedeniyle Torch testleri ve CLI,
+önceden doğrulanan onaylı sandbox dışı ortamda yürütüldü. Bağımlılık değiştirilerek
+bu kısıt gizlenmedi. `pip check` ilk çağrısında yalnızca pip cache dizinine yazma
+uyarısı verdi; dependency tutarlılık sonucu başarılıydı.
+
+Kaynak dizini dışından kurulu paketle ayrı sınırlı CLI kontrolü:
+
+| Aşama | Bölüm | Ortam adımı | Adam güncellemesi | Validation | Epsilon |
+|---|---|---|---|---|---|
+| İlk çağrı, bütçe 2 | 2 | 4 | 3 | 1 | 0.55 |
+| Checkpoint'ten resume, toplam hedef 4 | 4 | 8 | 7 | 2 | 0.1 |
+
+Çıktılar `/private/tmp/akilli-kavsak-ai-p4-verified-nqx2nuld/{first,resumed}/synthetic-plumbing/`
+altındadır. Son `.aktrain` ve `.akmodel` güvenli yükleyiciyle tekrar açıldı;
+Adam step=7 ve replay insertions=8 doğrulandı. Model seçimi yalnızca medium/200
+validation verisidir. Mock kareleri aksiyonlara tepki veren trafik dinamiği
+değildir; sentetik ödülden trafik başarısı sonucu çıkarılmadı.
+
+15 yeni dosya (AI dizinine göre):
+
+- `configs/training_synthetic.toml`.
+- `rl_engine/training/`: `__init__.py`, `__main__.py`, `config.py`, `checkpoint.py`,
+  `output.py`, `runner.py`, `synthetic.py`.
+- `tests/training/`: `__init__.py`, `conftest.py`, `test_config.py`, `test_runner.py`,
+  `test_checkpoint.py`, `test_validation.py`, `test_output_cli.py`.
+
+10 değiştirilen dosya: `.gitignore`, `README.md`, `rl_engine/errors.py`,
+`rl_engine/dqn/agent.py`, `rl_engine/dqn/replay.py`; `docs/` altında
+`AI_ARCHITECTURE.md`, `AI_DEVELOPMENT_PLAN.md`, `AI_EXPERIMENT_PROTOCOL.md`,
+`AI_INFERENCE_CONTRACT_PROPOSAL.md`, `AI_INTEGRATION_CONTRACT.md`.
+Eski agent state_dict varsayılanı korunur; sütunlu replay snapshot/restore opt-in
+eklendi. Mevcut environment, adapter, ödül, state tasarımı ve 179 test korunmuştur.
+
+Yeni dependency yoktur. Python 3.11.18, Torch 2.16.0, Gymnasium 1.4.0,
+NumPy 2.4.6, pytest 9.2.0, SUMO/TraCI/sumolib 1.29.0 korunmuştur. Yalnızca
+yerel AI paketi `--no-deps` ile güncellendi; dependency reinstall yapılmadı.
+
+Başlıca çalıştırılan komutlar, depo kökünden (CLI ayrıca `/private/tmp` cwd'sinde
+aynı mutlak interpreter/config yollarıyla çalıştırıldı):
+
+```sh
+.venv/bin/python -m pip --disable-pip-version-check --no-cache-dir install --no-build-isolation --no-deps ./pekistirmeli-ogrenme
+.venv/bin/python -m pytest -c pekistirmeli-ogrenme/pyproject.toml pekistirmeli-ogrenme/tests -q -W error
+.venv/bin/python -m pip --disable-pip-version-check check
+.venv/bin/python -m rl_engine.training --config pekistirmeli-ogrenme/configs/training_synthetic.toml --device cpu --output-dir /private/tmp/akilli-kavsak-ai-p4-verified-nqx2nuld/first --episode-budget 2
+.venv/bin/python -m rl_engine.training --config pekistirmeli-ogrenme/configs/training_synthetic.toml --device cpu --output-dir /private/tmp/akilli-kavsak-ai-p4-verified-nqx2nuld/resumed --resume /private/tmp/akilli-kavsak-ai-p4-verified-nqx2nuld/first/synthetic-plumbing/episode-000002.aktrain
+git diff --check
+git status --short --branch --untracked-files=all
+```
+
+AI-P5 için yerel eğitim/checkpoint/validation temeli hazırdır. Üretim TraCI
+factory'si, gerçek şerit/ölçüm/normalizasyon/ödül, güvenlik maskeleri, truncation
+devam bilgisi, ısınma/advance süreleri ve ortak artifact/metadata sözleşmeleri
+onaysızdır. Gerçek trafik eğitimi, final değerlendirme veya servis hazır sayılmaz.
+AI-P5 ancak ayrıca yetkilendirilen kapsamla başlatılmalıdır.

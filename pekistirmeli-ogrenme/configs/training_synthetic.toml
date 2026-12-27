@@ -1,0 +1,47 @@
+# SADECE sınırlı, senaryolaştırılmış mock altyapı kontrolü. Trafik eğitimi veya
+# üretim varsayılanları değildir. Seed 1,2,3 son değerlendirmeye ayrılmıştır.
+[inputs]
+ai_config = "ai_p0.toml"
+candidate_config = "synthetic_candidate.toml"
+
+[training]
+experiment_id = "synthetic-plumbing"
+output_directory = "../results"
+training_scenarios = ["low"]
+training_seeds = [100, 101]
+validation_scenarios = ["medium"]
+validation_seeds = [200]
+episodes = 4
+max_environment_steps = 20
+max_episode_steps = 3
+replay_warmup = 2
+optimize_every_steps = 1
+validation_every_episodes = 2
+checkpoint_every_episodes = 2
+log_every_steps = 1
+device = "cpu"
+model_selection_metric = "mean_reward"
+model_selection_direction = "maximize"
+agent_seed = 100
+is_synthetic = true
+# resume_checkpoint = "/absolute/path/to/episode-000002.aktrain"
+# Resume aynı ayarları ve yeni/boş output_directory/experiment_id gerektirir.
+
+[dqn]
+epsilon_schedule = "linear"
+epsilon_decay_steps = 8
+hidden_layers = [8, 8]
+activation = "relu"
+optimizer = "adam"
+learning_rate = 0.001
+gamma = 0.99
+batch_size = 2
+replay_capacity = 32
+minimum_replay_size = 2
+epsilon_start = 1.0
+epsilon_minimum = 0.1
+target_update_interval = 2
+loss = "huber"
+huber_delta = 1.0
+gradient_clip_norm = 10.0
+device = "cpu"

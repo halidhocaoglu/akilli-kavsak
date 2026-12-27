@@ -114,3 +114,15 @@ servisi veya eğitilmiş trafik modeli değildir. Validation/evaluation bağlam�
 izole network/optimizer/replay/RNG/config/schema durumunu verir; dosya yükleme ve
 checkpoint lifecycle AI-P4'e aittir. Halid ile artifact biçimi ve tam metadata
 uyumluluk denetimi hâlâ onay bekler. Checkpoint üretilmedi.
+
+## AI-P4 yerel artifact sınırı
+
+AI-P4 sınırlı sentetik koşularda ayrı `.aktrain` ve `.akmodel` üretir. İlki
+bölüm sınırında eğitim resume'u; ikincisi çıkarım ağırlıkları ve doğrulama/seçim
+metadata'sıdır. `training.checkpoint.load_inference(path, setup)` kısıtlı yükleme
+ve uyumluluk denetiminden sonra eval/gradyansız QNetwork döndürür. Dönen ağın
+Q değerlerine geçerli eylem maskesini uygulamak çıkarım çağırıcısına aittir.
+Bu yardımcı backend API'si veya eğitilmiş trafik modeli değildir. Üretim
+artifact deposu, erişim/kimlik doğrulama, model kimliği/sürümü, yaşam döngüsü ve
+ortak metadata kabulü Halid ile kesinleşmelidir. Checksum güvenilir kaynak
+kanıtı sağlamaz. [Biçim ve güvenlik sınırları](AI_ARCHITECTURE.md#checkpoint-biçimi-güvenlik-ve-resume).

@@ -120,3 +120,18 @@ Replay kaynak etiketi step/final'i açık ister; otomatik reset gözlemi final g
 kullanılmaz. DQN herhangi bir SUMO fazına doğrudan müdahale etmez. Replay'deki
 eylem selected/requested indekstir; applied faz, override/defer gerekçeleri info
 üzerinden ayrı taşınır ve ileride deney günlüğünde tutulmalıdır.
+
+## AI-P4 tüketimi
+
+AI eğitim factory'si her training/validation bölümü için ayrı TrafficSignalEnv
+ister. Selected/requested indeks, applied indeks ve istenen/uygulanan yeşil
+hedef JSONL adım günlüğünde ayrı kaydedilir. Ortam kaynakları bölüm/hata/interrupt
+sonunda kapatılır; checkpoint simulator durumunu restore etmez.
+
+Ortam kaynaklı yalnızca truncation için `continuation_action_mask` açık info
+alanı gerekir; final gözlemle aynı duruma ait olmalı ve geçerli eylem içermelidir.
+Mevcut ortam bunu sağlamıyorsa training hatayla durur. Trainer'ın aktif ortamda
+koyduğu adım sınırında gerçek post-step maskesi kullanılabilir. Üretim sağlayıcı
+ve güvenlik katmanının bu bilgiyi kapatmadan önce nasıl vereceği onaysızdır.
+Gerçek SUMO, ısınma, advance süresi, şerit/ölçüm/ödül ve safety sözleşmeleri bu
+teslimle tamamlanmış sayılmaz. [AI-P4 mimarisi](AI_ARCHITECTURE.md#ai-p4-eğitim-checkpoint-ve-deney-çıktıları).

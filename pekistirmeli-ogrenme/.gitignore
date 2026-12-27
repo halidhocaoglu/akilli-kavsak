@@ -3,6 +3,8 @@ results/
 *.pt
 *.pth
 *.ckpt
+*.aktrain
+*.akmodel
 *.egg-info/
 .pytest_cache/
 __pycache__/

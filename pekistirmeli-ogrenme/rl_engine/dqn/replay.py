@@ -160,3 +160,42 @@ class ReplayBuffer:
                 "schema": self.schema.to_metadata(), "actions": self.actions.to_metadata(),
                 "rng_state": deepcopy(self._rng.bit_generator.state),
                 "transitions": [asdict(self.transition(index)) for index in range(len(self))]}
+
+    def checkpoint_state(self) -> dict:
+        """Columnar episode-boundary snapshot, without one archive object per row."""
+        batch = self._batch([self.transition(index) for index in range(len(self))]) if len(self) else None
+        return {"format": "columnar-v1", "capacity": self.capacity, "insertions": self.insertions,
+                "schema": self.schema.to_metadata(), "actions": self.actions.to_metadata(),
+                "rng_state": deepcopy(self._rng.bit_generator.state), "batch": asdict(batch) if batch is not None else None}
+
+    def load_checkpoint_state(self, state: dict) -> None:
+        """Validate into a fresh buffer before replacing any existing replay state."""
+        if not isinstance(state, dict) or set(state) != {"format", "capacity", "insertions", "schema", "actions", "rng_state", "batch"}:
+            raise ReplayError("Invalid replay checkpoint fields")
+        if state["format"] != "columnar-v1" or type(state["capacity"]) is not int or state["capacity"] != self.capacity:
+            raise ReplayError("Replay checkpoint format/capacity mismatch")
+        if state["schema"] != self.schema.to_metadata() or state["actions"] != self.actions.to_metadata():
+            raise ReplayError("Replay checkpoint schema/action mismatch")
+        insertions = state["insertions"]
+        if type(insertions) is not int or insertions < 0:
+            raise ReplayError("Invalid replay insertion counter")
+        fresh = ReplayBuffer(self.capacity, self.schema, self.actions, seed=0)
+        try:
+            fresh._rng.bit_generator.state = deepcopy(state["rng_state"])
+            if state["batch"] is not None:
+                raw = ReplayBatch(**state["batch"])
+                if not isinstance(raw.actions, np.ndarray) or raw.actions.size > self.capacity:
+                    raise ReplayError("Replay checkpoint exceeds capacity")
+                batch = fresh.validate_batch(raw)
+                for index in range(len(batch.actions)):
+                    fresh.append(ReplayTransition(batch.observations[index], int(batch.actions[index]), float(batch.rewards[index]),
+                        batch.next_observations[index], bool(batch.terminated[index]), bool(batch.truncated[index]),
+                        batch.action_masks[index], batch.next_action_masks[index], batch.next_observation_sources[index]))
+            if len(fresh) != min(insertions, self.capacity):
+                raise ReplayError("Replay checkpoint size/insertion count mismatch")
+        except (TypeError, ValueError, KeyError) as exc:
+            if isinstance(exc, ReplayError):
+                raise
+            raise ReplayError(f"Invalid replay checkpoint: {exc}") from exc
+        self._storage, self._size, self._write, self._rng = fresh._storage, fresh._size, fresh._write, fresh._rng
+        self.insertions = insertions

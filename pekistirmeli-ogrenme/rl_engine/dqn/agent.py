@@ -187,7 +187,7 @@ class DQNAgent:
             optimizer_step=self.optimizer_steps, target_synchronized=synchronized,
             batch_size=self.config.batch_size, replay_size=len(self.replay))
 
-    def state_dict(self) -> dict:
+    def state_dict(self, *, compact_replay: bool = False) -> dict:
         """Isolated state for future checkpointing; no files are created or loaded."""
         def snapshot(value):
             if isinstance(value, torch.Tensor):
@@ -206,7 +206,8 @@ class DQNAgent:
             "decision_steps": self.decision_steps, "optimizer_steps": self.optimizer_steps,
             "optimization_failed": self._optimization_failed,
             "online": snapshot(self.online.state_dict()), "target": snapshot(self.target.state_dict()),
-            "optimizer": snapshot(self.optimizer.state_dict()), "replay": self.replay.state_dict(),
+            "optimizer": snapshot(self.optimizer.state_dict()),
+            "replay": self.replay.checkpoint_state() if compact_replay else self.replay.state_dict(),
             "exploration_rng_state": deepcopy(self._rng.bit_generator.state),
             "python_version": platform.python_version(), "pytorch_version": torch.__version__,
         }

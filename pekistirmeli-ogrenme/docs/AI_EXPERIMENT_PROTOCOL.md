@@ -40,3 +40,14 @@ uygulanmadı; deney kimliği ve depolama formatı Halid ile belirlenecek.
 Metrik isimleri, ödül katsayıları ve istatistiksel değerlendirme yöntemi bu
 sorular çözüldükten sonra ayrı kararla belirlenecek. Mock çıktıları bilimsel
 trafik performansı veya gerçek entegrasyon kanıtı olarak kullanılmayacak.
+
+## AI-P4 sentetik altyapı kontrolü
+
+Ayrı `training_synthetic.toml` yalnızca mock için training 100/101 ve validation
+200 kullanır; AI-P0'ın boş üretim seed listelerini değiştirmez. Gerçek trafik
+deney tasarımı hâlâ onaysızdır. Model seçimi yalnızca validation mean_reward
+veya mean_length üzerinden, açık yönle yapılır. Validation kendi ortamlarıyla
+çalışır; replay/optimizer/epsilon/RNG/eğitim sayaçları değişmez. Ayrılmış final
+1/2/3 seed'leri training/validation konfigürasyonunda reddedilir. Checkpoint ve
+JSONL'de sentetik etiket korunur. Baseline karşılaştırması, hiperparametre arama
+ve bilimsel final değerlendirme bu kontrolde yapılmaz.

@@ -379,3 +379,103 @@ Kaynaklar: [PyTorch kurulum](https://pytorch.org/get-started/locally/),
 [PyTorch 2.16 MPS](https://docs.pytorch.org/docs/2.16/notes/mps.html),
 [HuberLoss](https://docs.pytorch.org/docs/2.16/generated/torch.nn.HuberLoss.html),
 [gradient clipping](https://docs.pytorch.org/docs/2.16/generated/torch.nn.utils.clip_grad_norm_.html).
+
+## AI-P4 eğitim, checkpoint ve deney çıktıları
+
+`training/config.py` ayrı eğitim TOML'sini mevcut AIConfig, araştırma adayı ve
+DQNConfig ile birleştirir. Eski dosyalar/constructor'lar korunur. Senaryo/seed
+çiftleri konfigürasyon sırasındaki Kartezyen çarpımdır; bölüm n için
+`training_pairs[(n-1) % len(training_pairs)]` seçilir. Tamamlanan bölüm/schedule
+imleci checkpoint'e yazılır. Eğitim ve validasyon seed'leri ayrık ve boş olmayan
+kümelerdir; ayrılmış değerlendirme seed'leri 1/2/3 reddedilir. Örnek TOML yalnızca
+100/101 ve 200 kullanır; üretim varsayılanı veya hiperparametre önerisi değildir.
+
+`Trainer(setup, environment_factory)` her bölüm için yeni TrafficSignalEnv ister.
+Factory imzası `(scenario, seed, context)`; dönen ortamın şema, eşleme, AIConfig,
+bağlam ve sentetik etiketi doğrulanır. Factory dönüşten önce hata verirse kendi
+kısmi kaynaklarını kapatmalıdır. Dönen ortam `with` ile başarı/hata/interrupt
+sonunda kapatılır. Tek süreç/tek eğitim worker'ı desteklenir; global RNG'lerin
+korunması nedeniyle aynı süreçte eşzamanlı trainer desteklenmez.
+
+Her adım maskeli epsilon-greedy seçim, mevcut `step`, selected/requested indeksle
+replay insertion ve gerekiyorsa mevcut DQN `optimize` çağrısını yapar. Warm-up
+replay boyutuyla ölçülür; optimizer, warm-up sonrası global ortam adımının
+`optimize_every_steps` ile tam bölündüğü adımlarda çalışır. Target güncelleme
+periyodu DQN'deki optimizer-adımı semantiğini korur. Epsilon yalnızca başarılı
+exploration seçimiyle ilerler. Bölüm/global adım sınırı ve toplam bölüm hedefi
+ayrıdır. `run(episode_budget=N)` bu çağrıyı N tamamlanmış bölümden sonra keser;
+toplam hedefleri değiştirmez ve uyumlu resume sağlar.
+
+Gerçek terminal ve truncation ayrı tutulur. Trainer'ın aktif ortamda koyduğu
+adım sınırı, o adımda dönen gerçek gözlem ve geçerli maskeyle truncation üretir.
+Ortamın kendi `truncated=True, terminated=False` sonucu açık
+`info["continuation_action_mask"]` gerektirir; boş bitiş maskesi veya reset
+gözlemi ikame edilmez. Mevcut TrafficSignalEnv bu alanı üretmediği için kendi
+zaman sınırında training açık hata verir. Üretimde final gözlemle aynı duruma
+ait devam maskesinin güvenlik katmanından sağlanması hâlâ onay bekler.
+Auto-reset işareti/final alanları varsa `final_observation` ve `final_info`
+zorunludur; bildirimsiz reset yapan wrapper bu factory sözleşmesine uymaz.
+
+### Validasyon ve en iyi model
+
+`Trainer.validate()` yalnızca validation çiftleriyle ayrı ortamlar kurar.
+Maskeli deterministik `predict` kullanır; replay, optimizer, epsilon, eğitim
+sayaçları ve ajan RNG'lerini değiştirmez. Online/target execution modları ve
+Python/NumPy/Torch CPU/MPS global RNG durumları hata dahil geri yüklenir.
+Ortamdaki seed ile reset, üretim adapterinin kendi yerel RNG'sini deterministik
+kurma sorumluluğunu kaldırmaz. Yalnızca `mean_reward` veya `mean_length`, açık
+`maximize/minimize` yönü ve kesin iyileşme ile seçim yapılır. Sentetik ödül ve
+uzunluk trafik başarısı anlamına gelmez. Final seed'leri seçimde kullanılmaz.
+
+### Checkpoint biçimi, güvenlik ve resume
+
+`training/checkpoint.py`: `AKAI-P4` sihirli başlık, sürüm 1, artifact türü,
+payload boyutu ve SHA-256; ardından restricted Torch tensor/primitif ağacı.
+NumPy dizileri dtype/shape ve uint8 tensor olarak kodlanır; replay sütunlu
+saklanır. `.aktrain` online/target/Adam/replay, sampling/exploration ve global
+RNG'ler, epsilon sayaçları, tamamlanan bölüm/schedule/validasyon/en iyi model
+durumu, tam ayarlar, şema/normalizasyon/eylem/ödül metadata'sı, yazılım sürümleri,
+UTC zamanı ve erişilebildiğinde Git commit/dirty bilgisini içerir.
+
+`.akmodel` yalnızca çıkarım ağı ağırlıkları, mimari/şema/eylem/ödül/sürüm ve
+seçim/validasyon/provenance metadata'sıdır; optimizer/replay içermez.
+`load_inference(path, setup)` doğrulanmış, eval modunda ve gradyanı kapalı
+QNetwork ile validasyon metadata'sını döndürür. Bu yerel yardımcı backend
+servisi, maske uygulayan uçtan uca API veya üretim model kaydı değildir.
+
+Yazım aynı dizindeki geçici dosyaya yapılır, fsync ve atomic create-only hard
+link ile yayımlanır; var olan artifact değiştirilmez. Yüklemede boyut (512 MiB),
+başlık/sürüm/tür, checksum ve ZIP kaynak sınırları denetlenir. Yalnızca
+`torch.load(..., weights_only=True, map_location="cpu")` kullanılır; genel
+pickle veya legacy yükleme fallback'i yoktur. Tam config/şema/normalizasyon/
+eşleme/sürüm, ağırlık isim/shape/dtype/sonluluk, Adam moment/sayaç, replay,
+RNG ve bölüm/model seçimi tutarlılığı yeni ajan üzerinde doğrulanır; geçersiz
+yüklemede canlı trainer durumu değiştirilmez. Checksum kimlik doğrulamaz.
+Yalnızca kaynağı bilinen yerel artifact'lar kullanılmalı; kaynak sınırları
+düşmanca girdilere karşı tam bellek/CPU güvenlik garantisi değildir.
+
+Resume yalnızca başarılı tamamlanmış bölüm sınırındadır; validation/model seçimi
+sonrası kaydedilir. Başarısız/yarım bölümden checkpoint çıkarılmaz; önceki sınır
+kullanılır. Simulator process, soket veya bölüm içi durum kaydedilmez. Yeni çıktı
+dizini gerekir; yalnızca deney kimliği/çıktı yolu/resume yolu ve açık cihaz
+eşlemesi değişebilir. Diğer ayarlar ve kayıtlı dependency sürümleri aynı olmalı.
+Bu sınırlı CPU fixture'ında kesintisiz 4 bölüm ile 2+2 resume float32 durumları
+bit eşit test edilir (`rtol=0, atol=0`); genel CPU sözleşmesi aynı yazılım ve
+deterministik factory için `rtol=1e-6, atol=1e-7` sınırında kontrol edilmelidir.
+Farklı yazılım, donanım veya CPU/MPS arasında bit eşitlik iddiası yoktur. MPS
+açık seçilir; kullanılamıyorsa sessiz CPU fallback yapılmaz.
+
+### Günlükler ve çıktı sahipliği
+
+`run.json` tam ayarlar, Git/sürümler, UTC başlangıcı ve sentetik etiket;
+`events.jsonl` frekanslı step/episode/validation/best/checkpoint/completed veya
+failed/interrupted kayıtları; `summary.json` son sayaçlar ve artifact yolları;
+`best.json` seçimin ölçüt/yön/değer ve validation kaydıdır. Step kayıtları loss,
+epsilon, Q/hedef ve gradient istatistiklerini, selected/applied indeksleri ve
+istenen/uygulanan yeşil hedefleri ayırır. Ölçülmeyen trafik metrikleri üretilmez.
+Yeni deney dizini exclusive oluşturulur; resume dahil mevcut dizin reddedilir.
+Git içindeki ignored olmayan çıktı yolu reddedilir; AI results/checkpoints ve
+artifact uzantıları yerel ignore kapsamındadır. Sunucu/depolama/dashboard yoktur.
+
+Kaynaklar: [Torch restricted serialization](https://docs.pytorch.org/docs/2.16/notes/serialization.html),
+[tekrar üretilebilirlik sınırları](https://docs.pytorch.org/docs/2.16/notes/randomness.html).

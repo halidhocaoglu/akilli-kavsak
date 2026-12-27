@@ -39,3 +39,11 @@ class ReplayError(AIError, ValueError):
 
 class DQNError(AIError, RuntimeError):
     """DQN computation or numerical optimization failed."""
+
+
+class CheckpointError(AIError, ValueError):
+    """Unsupported, corrupted or incompatible checkpoint/artifact."""
+
+
+class TrainingError(AIError, RuntimeError):
+    """Training orchestration or experiment output failed."""

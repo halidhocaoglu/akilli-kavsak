@@ -1,4 +1,4 @@
-# Akıllı Kavşak — AI-P0 / AI-P1 / AI-P2 / AI-P3
+# Akıllı Kavşak — AI-P0 / AI-P1 / AI-P2 / AI-P3 / AI-P4
 
 İstinye Üniversitesi Yazılım Mühendisliği bitirme projesinin Oğuz'a ait AI temeli.
 Amaç, tek dört kollu kavşakta pekiştirmeli öğrenme ile sinyalizasyonun bilimsel
@@ -7,8 +7,9 @@ AI-P0 yapılandırma ve geçici arayüz temelini; AI-P1 mevcut adapter üzerinde
 Gymnasium ortamını kapsar. AI-P2 yapılandırılabilir durum/normalizasyon, eylem
 kodlama ve geçici ağırlıklı ödül adayını ekler. Doğrulama deterministik mock ile
 sınırlıdır; gerçek SUMO entegrasyonu veya bilimsel doğrulama değildir. AI-P3,
-bağımsız test edilebilir standart DQN ajanı ve tek optimizer adımını ekler;
-tam eğitim döngüsü içermez.
+bağımsız test edilebilir standart DQN ajanını ekler. AI-P4 bölüm bazlı eğitim,
+izole validasyon, checkpoint/resume, JSON deney çıktıları ve sınırlı sentetik
+CLI ekler. Üretim SUMO eğitimi ve bilimsel trafik değerlendirmesi yapılmadı.
 
 Oğuz: RL ortamı, durum/eylem/ödül tasarımı, DQN, eğitim, çıkarım ve AI testleri.
 Meryem: SUMO ağı, talep, senaryolar, TraCI, ölçümler, baz kontrolcüler ve bağımsız
@@ -109,3 +110,29 @@ Aynı paket sandbox dışında CPU ve MPS ile çalıştı; testler Codex'in onay
 sandbox dışı komutuyla doğrulandı. Yerel terminal/VSCode için paket veya global
 ayar değişikliği gerekmedi. Sonuçlar ve çalıştırılan komutlar
 [geliştirme kaydında](docs/AI_DEVELOPMENT_PLAN.md#ai-p3-doğrulama-ve-teslim-kaydı).
+
+AI-P4 `rl_engine.training.Trainer` üzerinden mevcut ortama bağlanır. Factory
+`(scenario, seed, EpisodeContext) -> yeni TrafficSignalEnv` döndürür. Ayrı
+`configs/training_synthetic.toml`, AI-P0 ve AI-P2 ayarlarını birleştirir; dosyaları
+değiştirmeden eğitim/validasyon seed protokolünü kurar. 100/101 eğitim, 200
+validasyon içindir; 1/2/3 yalnızca son değerlendirmeye ayrılmıştır. Bu seçimler
+sentetik tesisat kontrolüdür, üretim deney tasarımı değildir.
+
+AI dizininden mevcut ortamla sınırlı koşu ve resume:
+
+```sh
+../.venv/bin/python -m rl_engine.training --config configs/training_synthetic.toml --output-dir /tmp/ai-p4-first --device cpu --episode-budget 2
+../.venv/bin/python -m rl_engine.training --config configs/training_synthetic.toml --output-dir /tmp/ai-p4-resume --device cpu --resume /tmp/ai-p4-first/synthetic-plumbing/episode-000002.aktrain
+```
+
+Her çıktı dizini yeni olmalıdır; komutlar aynı dizine tekrar yazmayı reddeder.
+`--episode-budget` yalnızca bu çağrıyı bölüm sınırında durdurur; toplam hedef
+konfigürasyonda değişmez. Resume için aynı deney ayarları ve yeni çıktı kökü
+veya deney kimliği gerekir. `--device mps` açık cihaz eşlemesidir; CPU ile aynı
+bit sonuç vaat edilmez. CLI yalnızca sentetik factory sunar.
+
+`run.json`, `events.jsonl`, `summary.json`, `best.json`; bölüm sınırındaki
+`.aktrain` ve ayrı çıkarım `.akmodel` çıktıları oluşur. Varsayılan AI `results/`
+ignored'dır; Git içindeki ignored olmayan çıktı yolu reddedilir. Gözlem/eylem,
+ödül, kaynak kapatma, güvenli yükleme ve resume sınırları
+[AI-P4 mimarisindedir](docs/AI_ARCHITECTURE.md#ai-p4-eğitim-checkpoint-ve-deney-çıktıları).
