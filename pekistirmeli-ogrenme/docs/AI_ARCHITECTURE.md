@@ -1,8 +1,8 @@
-# AI-P0 mimarisi ve karar kayıtları
+# AI mimarisi ve karar kayıtları
 
 ## Bilginin statüsü
 
-**Depoda doğrulanan:** başlangıç commit'i `b6da20392382cdc7904c9ead9352177ecc68458f`,
+**AI-P0 başlangıcında depoda doğrulanan:** commit `b6da20392382cdc7904c9ead9352177ecc68458f`,
 yalnızca kök README ve .gitignore, yalnızca main dalı. Simülasyon, backend,
 frontend, test, ortak bağımlılık dosyası ve AGENTS.md bulunmadı.
 
@@ -54,11 +54,11 @@ sanal ortam eklenmez; AI dizininin yerel ignore kuralları bunu destekler.
 
 ## Bağımlılık ve Python kararı
 
-P0 çalışma zamanı standart kütüphane ile yeterlidir. pytest test gereksinimidir.
-NumPy/PyTorch P1'de sayısal işlem ve ağlar gerektiğinde; pandas/matplotlib gerçek
-sonuç analizi gerektiğinde değerlendirilmeli. Gymnasium ancak gerçek ortam
-kontratı şekillendiğinde gerekçelendirilmeli. TensorBoard için henüz gereksinim
-yoktur. Böylece ortak bağımlılık kararı alınmadan gereksiz paket eklenmez.
+P0 çalışma zamanı için standart kütüphane yeterliydi; pytest test gereksinimiydi.
+AI-P1 ortamı için gerekçelendirilen Gymnasium/NumPy kararı aşağıdadır. PyTorch
+ağ bileşenleri gerektiğinde; pandas/matplotlib gerçek sonuç analizi gerektiğinde
+değerlendirilmeli. TensorBoard için henüz gereksinim yoktur. Ortak bağımlılık
+yönetimi hâlâ ekip kararı bekler.
 
 27.12.2026 PyPI JSON sorgusu: torch 2.16.0, Requires-Python >=3.11;
 `torch-2.16.0-cp311-cp311-macosx_14_0_arm64.whl` mevcut. Yerel Python 3.11.18 ve
@@ -70,3 +70,84 @@ Kaynaklar: [PyPI torch meta verisi](https://pypi.org/pypi/torch/json),
 [PyTorch kurulum](https://pytorch.org/get-started/locally/),
 [MPS belgeleri](https://docs.pytorch.org/docs/main/notes/mps.html).
 Değişebilen uyumluluk bilgisi paket kurulacağı zaman yeniden doğrulanmalıdır.
+
+## AI-P1 ortam temeli
+
+AI-P1 başlangıcı: `ozellik/yapay-zeka`, AI-P0 commit'i
+`802feb6017a6faa8a63c7e699a059d5d7379d3af`, temiz çalışma ağacı. Yerel depoda yeni
+simülasyon/uygulama modülü veya ek geliştirme yönergesi bulunmadı. Bildirilen
+simülasyon parametreleri ve `configs/ai_p0.toml` aynen korundu.
+
+`environment/traffic.py` içindeki TrafficSignalEnv, Gymnasium Env sınıfını ve
+AI-P0 SimulationAdapter Protocol'ünü kullanır. Ortam kurulurken kaynak açılmaz.
+Kurucuya verilen factory, her reset için yeni ve henüz initialize edilmemiş bir
+adapter sağlamalıdır; kaynak oluştururken dönüşten önce hata verirse kendi
+kısmi kaynaklarını temizlemek factory'nin sorumluluğudur. Gerçek TraCI adapteri
+yazılmadı. Mevcut MockSimulationAdapter ve StepResult değiştirilmeden kullanıldı.
+
+Reset semantiği: seed verilirse doğrulanıp kaydedilir; None ise açıkça sağlanmış
+başlangıç/son seed tekrar kullanılır. Senaryo varsayılanı kurucudaki değerdir;
+`options` yalnızca o reset için scenario değişikliğini kabul eder. Hatalı kullanıcı
+girdisi mevcut bölümü kapatmaz. Başarılı reset önce eski adapteri kapatır, sonra
+yeni adapterde initialize(scenario,seed) ve reset çağırır. Isınma atlanmaz;
+reset'in üretimde ısınmayı nasıl yöneteceği hâlâ Meryem'in onayını bekler.
+
+Step semantiği: Discrete alanı konfigürasyondaki eşleme uzunluğundan kurulur.
+Python/NumPy tamsayı indeksleri kabul edilir, boolean/float/string reddedilir.
+Adapterin güncel geçerli eylemleri okunur; kullanılamayan eylem talep veya advance
+üretmeden reddedilir. İzinli indeks request_action üzerinden iletilir, advance
+sonucu doğrulanır, şema ile kodlanır ve verilen ödül hesaplayıcısına gönderilir.
+Info istenen indeks/hedefi, uygulanan indeks/hedefi, applied/deferred/overridden/
+rejected durumunu, gerekçeyi, geçerli eylem/maskeyi, seed/senaryoyu, mock/sentetik
+işaretlerini, gerçek adapter zamanını ve ölçüm penceresini taşır.
+
+Zaman sınırı açık bir kurucu parametresidir: None sınır koymaz; sayısal değer
+adapterin mutlak simulation_time_seconds saatine uygulanır. Gerçek 3900 saniye
+bildirimi ile testlerdeki 1/2 saniyelik sentetik kesmeler aynı şey değildir.
+Sınır advance sonrasında kontrol edilir; adapter adımının kesilmesi veya zamanın
+uydurularak sınıra yuvarlanması yoktur. Adım/karar aralığı hâlâ belirsizdir.
+Bu dış zaman sınırı truncated=True üretir. Adapterin gerçek terminal bayrağı
+ayrı korunur; ikisi aynı adımda gerçekleşirse her iki bayrak da True kalır.
+Adapter kaynaklı truncation da korunur. Zamanın ilerlememesi hata sayılır.
+
+Yaşam döngüsü new→active→done; hata failed, açık kapatma closed durumudur.
+Reset new/active/done/failed durumlarında yeni bir bölüm başlatabilir; closed
+sonrası reset/step yasaktır. Bitişte adapter hemen kapatılır, son gözlem kopyası
+okunabilir kalır. İşlem/şema/ödül hataları adapteri kapatıp asıl hatayı yükseltir.
+Kapatma da başarısızsa iki hata BaseExceptionGroup içinde görünür kalır; handle
+saklanır ve close ile tekrar denenebilir. Başarılı close idempotenttir. `with`
+çıkışında da kaynak kapatma uygulanır. Başarısız kapatma başarı diye raporlanmaz.
+
+`environment/schema.py`: ObservationSchema sürüm, açık şerit sırası, seçilmiş
+FeatureSpec dizisi, float32/float64 dtype, kuyruk birimi ve sentetik işaret taşır.
+Her özellik için alan, varsa şerit kimliği ve alt/üst sınır zorunludur. Boyut
+özellik sayısından çıkar; sabit üretim boyutu yoktur. Şema/sıra/birim uyuşmazlığı,
+eksik seçilmiş ölçüm, yanlış shape/dtype, NaN/Inf ve sınır dışı değer hata verir.
+Eksik ölçüm sıfıra çevrilmez; normalizasyon veya kırpma uygulanmaz. Gözlem ve
+maskeler dışarıya bağımsız kopyalarla verilir. Testteki üç özellikli, iki hayalî
+şeritli şema üretim önerisi değildir. Sentetik şema ve reward üretim adapteriyle
+karıştırılmamalıdır; etiket uyumu reset sırasında doğrulanır.
+
+`rewards.py`: RewardCalculator, önceki yapılandırılmış Observation ve adapterin
+StepResult kaydını alır. SyntheticConstantReward yalnızca açıkça verilen sonlu
+bir fixture değerini döndürür; trafik metriği veya bilimsel sonuç değildir.
+Diğer hesaplayıcılar enjekte edilebilir; sonuç sonlu gerçek skaler olmalıdır.
+Üretim formülü/katsayıları ve ısınmada ödül biriktirme AI-P2/ekip kararıdır.
+
+EpisodeContext seçimi zorunludur. Training/validation için seed hem ilgili
+konfigürasyon listesinde bulunmalı hem final rezervinden uzak olmalıdır; boş
+liste eğitim/validasyon izni vermez. Evaluation yalnızca rezerv seed'lerini
+kabul eder. Mock_test ayrı bağlamdır ve yalnızca mock adapter kabul eder.
+Testlerdeki seed ve ödüller deney tasarımı ya da sonuç üretmez.
+
+Gymnasium 1.4.0 ve NumPy 2.4.6, Python 3.11.18 / macOS arm64 üzerinde kuruldu.
+Gymnasium'un standart reset/step dönüşleri, Box/Discrete alanları ve env_checker
+doğrulaması için bu bağımlılıklar gerekçelidir. Yalnızca temel paket kuruldu;
+render, hazır oyun ortamı ve eğitim framework'ü eklenmedi. Dolaylı bağımlılıklar
+cloudpickle 3.1.3, typing_extensions 4.16.0 ve Farama-Notifications 0.0.6.
+AI'ye ait requirements-runtime.txt yerel doğrulanan sürümleri kaydeder; ortak
+dependency kararı değildir. Python ve çalışan SUMO paketleri değiştirilmedi.
+
+Kaynaklar: [Gymnasium Env API](https://gymnasium.farama.org/api/env/),
+[zaman sınırları](https://gymnasium.farama.org/tutorials/gymnasium_basics/handling_time_limits/),
+[Gymnasium PyPI](https://pypi.org/project/gymnasium/).

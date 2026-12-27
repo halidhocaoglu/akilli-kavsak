@@ -1,9 +1,10 @@
-# Akıllı Kavşak — AI-P0
+# Akıllı Kavşak — AI-P0 / AI-P1
 
 İstinye Üniversitesi Yazılım Mühendisliği bitirme projesinin Oğuz'a ait AI temeli.
 Amaç, tek dört kollu kavşakta pekiştirmeli öğrenme ile sinyalizasyonun bilimsel
 olarak değerlendirilmesine hazırlıktır. Gerçek trafik altyapısı kapsam dışındadır.
-Bu teslim yapılandırma, geçici arayüz ve deterministik mock testleriyle sınırlıdır.
+AI-P0 yapılandırma ve geçici arayüz temelini; AI-P1 mevcut adapter üzerinden
+Gymnasium ortamını kapsar. Doğrulama deterministik mock ile sınırlıdır.
 
 Oğuz: RL ortamı, durum/eylem/ödül tasarımı, DQN, eğitim, çıkarım ve AI testleri.
 Meryem: SUMO ağı, talep, senaryolar, TraCI, ölçümler, baz kontrolcüler ve bağımsız
@@ -15,6 +16,7 @@ Depo kökünden mevcut sanal ortamla:
 ```sh
 source .venv/bin/activate
 python -m pip install -r pekistirmeli-ogrenme/requirements-test.txt
+python -m pip install -r pekistirmeli-ogrenme/requirements-runtime.txt
 python -m pip install --no-build-isolation --no-deps ./pekistirmeli-ogrenme
 python -m pip check
 python -m pytest -c pekistirmeli-ogrenme/pyproject.toml pekistirmeli-ogrenme/tests
@@ -24,7 +26,9 @@ python -c 'import json; from rl_engine.runtime import inspect_runtime; print(jso
 Mevcut ortam Python **3.11.18**. AI paketinin `>=3.11` alt sınırı standart
 kütüphanedeki `tomllib` içindir; ekibin ortak Python sürümü hâlâ onay bekliyor.
 Ekip daha eski sürüm seçerse bu bağımlılık kararı yeniden ele alınmalıdır.
-Üretim bağımlılığı yoktur; test için pytest kullanılır. SUMO/TraCI paketlerinin
+AI-P1 için Gymnasium 1.4.0 ve NumPy 2.4.6; test için pytest 9.2.0 kullanılır.
+Çözülen çalışma zamanı sürümleri `requirements-runtime.txt` içinde kayıtlıdır;
+bu dosya ortak ekip/çok platformlu lock değildir. SUMO/TraCI paketlerinin
 çalışan 1.29.0 sürümleri korunmuştur. CPU varsayılandır. PyTorch henüz kurulmadı;
 MPS ve PyTorch CPU işlemi bu teslimde doğrulanmış değildir.
 
@@ -49,3 +53,18 @@ dosyaları depoda olmadığı için gerçek SUMO entegrasyon testi yapılmadı.
 - [Çıkarım, metadata ve Halid soruları](docs/AI_INFERENCE_CONTRACT_PROPOSAL.md)
 - [Sınırlı geliştirme planı](docs/AI_DEVELOPMENT_PLAN.md)
 - [Gerçek kontroller ve teslim raporu](docs/AI_P0_REPORT.md)
+
+AI-P1 ortamı `rl_engine.environment.TrafficSignalEnv` sınıfıdır. Kurucuya mevcut
+AIConfig, her çağrıda yeni adapter veren bir factory, açık ObservationSchema,
+RewardCalculator, senaryo, EpisodeContext, başlangıç seed'i ve açık zaman sınırı
+(veya None) sağlanır. Üretim şeması veya ödülü için varsayılan yoktur.
+`reset(seed=..., options={"scenario": ...})` gözlem/info; `step(action)` gözlem,
+ödül, terminated, truncated ve info döndürür. Eylem seçimi info içindeki
+`valid_actions` veya `action_mask` değerlerini kullanmalıdır. Boş geçerli eylem
+kümesi otomatik bir güvenlik/geçiş politikası başlatmaz.
+
+Ayrıntılı ortam, seed, kaynak kapatma ve ödül sözleşmeleri
+[mimari belgesinde](docs/AI_ARCHITECTURE.md#ai-p1-ortam-temeli);
+güncel test sonuçları ve AI-P2 giriş koşulları
+[geliştirme planındadır](docs/AI_DEVELOPMENT_PLAN.md).
+AI-P0 raporu önceki fazın tarihsel kaydı olarak korunmuştur.

@@ -74,3 +74,18 @@ tanımlar şema sürümü değişimi gerektirir. CSV kolonları henüz tanımlı
    aralıkları, kalan araçlar ve CSV kolon/birim/sürüm sözleşmesi nedir?
 9. Python 3.11.18 ile SUMO/TraCI 1.29.0 ekip ortamında uyumlu mu; gerçek dosyalar
    ve mevcut sınırlı headless doğrulama komutu hangi dala ne zaman eklenecek?
+
+## AI-P1 tüketim sınırı
+
+Gymnasium ortamı yukarıdaki AI-P0 sözleşmesini değiştirmeden kullanır. Her reset
+yeni adapter açar; bölüm sonu veya hata sonrası close çağırır. Üretim adapterinin
+güvenli kapatma/yeniden başlatma davranışı ekipçe onaylanmalıdır. Advance sonrası
+simülasyon saati okunur; ortam karar aralığı veya SUMO adım süresi uydurmaz.
+Sarı/all-red geçişi ve minimum/maksimum yeşil kuralı uygulanmaz.
+
+Boş geçerli eylem kümesinde ortam otomatik eylem seçmez veya kendiliğinden
+ilerlemez. Geçiş sırasında bekle/ilerle davranışı ve güvenlik katmanının hangi
+anda karar kabul ettiği hâlâ çözülmelidir. Isınma bayrağı info içinde korunur;
+ısınma atlama, sayaç sıfırlama veya ödül biriktirme politikası belirlenmedi.
+Mock senaryosunda sözleşme testleri geçmesi gerçek SUMO entegrasyonu anlamına
+gelmez. Ayrıntılar [ortam mimarisinde](AI_ARCHITECTURE.md#ai-p1-ortam-temeli).

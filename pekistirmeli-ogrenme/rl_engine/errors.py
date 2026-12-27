@@ -1,4 +1,4 @@
-"""Controlled errors exposed by AI-P0 components."""
+"""Controlled errors exposed by AI components."""
 
 
 class AIError(Exception):
@@ -27,3 +27,7 @@ class ObservationError(AdapterError, ValueError):
 
 class DependencyError(AIError):
     """Required runtime dependency is unavailable or incompatible."""
+
+
+class RewardError(AIError, ValueError):
+    """Reward calculation returned an invalid value."""

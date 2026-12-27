@@ -5,9 +5,9 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "akilli-kavsak-rl"
 version = "0.1.0"
-description = "AI-P0 configuration and provisional simulation contracts"
+description = "AI foundations and adapter-based reinforcement learning environment"
 requires-python = ">=3.11"
-dependencies = []
+dependencies = ["gymnasium>=1.4,<1.5", "numpy>=1.26,<3"]
 
 [project.optional-dependencies]
 test = ["pytest>=8,<10"]
