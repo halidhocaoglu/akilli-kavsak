@@ -331,3 +331,17 @@ factory'si, gerçek şerit/ölçüm/normalizasyon/ödül, güvenlik maskeleri, t
 devam bilgisi, ısınma/advance süreleri ve ortak artifact/metadata sözleşmeleri
 onaysızdır. Gerçek trafik eğitimi, final değerlendirme veya servis hazır sayılmaz.
 AI-P5 ancak ayrıca yetkilendirilen kapsamla başlatılmalıdır.
+
+## AI-P4.1 teknik denetim — 28.12.2026
+
+AI-P4 HEAD `52a137874c6c9c3fca45296da7080068ddf1bf63` üzerinde yerel audit
+tamamlandı. Doğrulanmış bulgular: P0=0, P1=3, P2=4, P3=1; P1/P2'nin tamamı
+hedefli düzeltildi. Ödül/factory uyumu, training/validation final veri denetimi,
+optimizer/target fail-stop, Adam checkpoint sayacı, one-hot, çıktı izolasyonu
+ve hata koruması sağlamlaştırıldı. Nihai sonuç **244 mevcut + 19 yeni = 263
+başarılı test**, sıfır başarısız/skip/warning; pip check ve git diff --check geçti.
+Son sentetik 2+2 resume: 4 bölüm, 8 adım, 7 Adam güncellemesi, 2 planlı validation;
+ek validation ajan/RNG/progress durumunu değiştirmedi. Yeni dependency yoktur.
+Commit/stage/push veya auth/Git ayarı değişikliği yapılmadı. AI-P4.2/AI-P5
+başlatılmadı; üretim sözleşmeleri açık. Kanıtlar, sınırlar ve değişen dosyalar
+[AI-P4.1 audit raporundadır](AI_P4_1_AUDIT_REPORT.md).

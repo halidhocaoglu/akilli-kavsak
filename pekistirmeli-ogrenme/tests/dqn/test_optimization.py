@@ -158,3 +158,55 @@ def test_failed_optimizer_step_is_fail_stop(agent, make_transition, monkeypatch)
     assert agent.optimizer_steps == 0 and agent.state_dict()["optimization_failed"]
     with pytest.raises(DQNError, match="prior optimizer"):
         agent.optimize()
+
+
+def test_manual_mixed_terminal_truncated_huber_delta_two(make_agent, dqn_config, make_transition):
+    agent = make_agent(config=replace(dqn_config, batch_size=3, minimum_replay_size=3,
+                                      gamma=0.5, huber_delta=2, gradient_clip_norm=10))
+    fixed_bias(agent.online, [1, -2, 4])
+    fixed_bias(agent.target, [-4, 50, -2])
+    agent.remember(make_transition(action=0, reward=2, next_action_mask=np.array([True, False, True])))
+    agent.remember(make_transition(1, action=1, reward=-1, terminated=True,
+                                   next_observation_source="final", next_action_mask=np.zeros(3, dtype=bool)))
+    agent.remember(make_transition(2, action=2, reward=1, truncated=True,
+                                   next_observation_source="final", next_action_mask=np.array([True, False, False])))
+    metrics = agent.optimize()
+    # Hand calculation: targets=[1,-1,-1], residuals=[0,-1,5].
+    # Huber(delta=2)=[0, 0.5, 8]; mean=17/6. Bias gradient=[0,-1/3,2/3].
+    assert metrics.loss == pytest.approx(17 / 6)
+    assert metrics.target_mean == pytest.approx(-1 / 3)
+    assert metrics.selected_q_mean == pytest.approx(1)
+    assert metrics.gradient_norm == pytest.approx(5**0.5 / 3)
+    assert all(parameter.grad is None for parameter in agent.target.parameters())
+
+
+def test_interrupted_optimizer_is_fail_stop(agent, make_transition, monkeypatch):
+    agent.remember(make_transition())
+    agent.remember(make_transition(1))
+    step = agent.optimizer.step
+    def interrupted():
+        step()
+        raise KeyboardInterrupt()
+    monkeypatch.setattr(agent.optimizer, "step", interrupted)
+    with pytest.raises(KeyboardInterrupt):
+        agent.optimize()
+    assert agent.state_dict()["optimization_failed"]
+    assert all(parameter.grad is None for parameter in agent.online.parameters())
+    with pytest.raises(DQNError, match="prior optimizer"):
+        agent.optimize()
+
+
+def test_partial_target_sync_is_fail_stop(agent, make_transition, monkeypatch):
+    agent.remember(make_transition())
+    agent.remember(make_transition(1))
+    agent.optimize()  # The next optimizer step is scheduled to synchronize.
+    def interrupted_copy(state):
+        with torch.no_grad():
+            next(agent.target.parameters()).add_(1)
+        raise RuntimeError("synthetic partial target copy")
+    monkeypatch.setattr(agent.target, "load_state_dict", interrupted_copy)
+    with pytest.raises(DQNError, match="synchronization"):
+        agent.optimize()
+    assert agent.state_dict()["optimization_failed"]
+    with pytest.raises(DQNError, match="prior optimizer"):
+        agent.optimize()

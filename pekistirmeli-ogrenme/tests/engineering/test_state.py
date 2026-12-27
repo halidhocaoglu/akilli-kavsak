@@ -145,3 +145,22 @@ def test_candidate_loader_expands_a_different_lane_count(config, candidate_frame
     assert candidate.schema.dimension == 2 * 3 + 4 + 1 == 11
     raw = candidate_frames[0].observation
     assert candidate.schema.encode(replace(raw, lanes=raw.lanes[:2])).shape == (11,)
+
+
+@pytest.mark.parametrize("invalid_hot", [(0, 0, 0, 0), (1, 1, 0, 0), (0.5, 0.5, 0, 0)])
+def test_vector_and_replay_validate_one_hot_semantics(candidate, candidate_frames, invalid_hot):
+    from rl_engine.dqn import ReplayBuffer, ReplayTransition
+    from rl_engine.errors import ReplayError
+    # Move the one-hot group away from the candidate's usual offset.
+    schema = replace(candidate.schema, features=(candidate.schema.features[0],
+                     candidate.schema.features[-2], candidate.schema.features[-1]))
+    valid = schema.encode(candidate_frames[0].observation)
+    invalid = valid.copy()
+    invalid[1:5] = invalid_hot
+    with pytest.raises(ObservationError, match="one-hot"):
+        schema.validate_vector(invalid)
+    replay = ReplayBuffer(2, schema, candidate.reward.actions, seed=100)
+    mask = np.ones(4, dtype=bool)
+    with pytest.raises(ReplayError, match="one-hot"):
+        replay.append(ReplayTransition(valid, 0, 0, invalid, False, False, mask, mask, "step"))
+    assert len(replay) == 0

@@ -114,9 +114,16 @@ class DQNAgent:
     def sync_target(self) -> None:
         self._require_learning_context()
         self._finite_parameters(self.online, "online")
-        self.target.load_state_dict(self.online.state_dict())
-        self.target.requires_grad_(False)
-        self.target.eval()
+        try:
+            self.target.load_state_dict(self.online.state_dict())
+            self.target.requires_grad_(False)
+            self.target.eval()
+        except BaseException as exc:
+            self._optimization_failed = True
+            self.optimizer.zero_grad(set_to_none=True)
+            if not isinstance(exc, Exception):
+                raise
+            raise DQNError("Target synchronization failed; agent must be rebuilt or restored") from exc
 
     def optimize(self) -> OptimizationMetrics:
         self._require_learning_context()
@@ -172,10 +179,12 @@ class DQNAgent:
             self.optimizer.step()
             self._finite_parameters(self.online, "updated online")
             self._finite_optimizer()
-        except Exception as exc:
+        except BaseException as exc:
             # No silent rollback or continued learning with invalid Adam moments.
             self._optimization_failed = True
             self.optimizer.zero_grad(set_to_none=True)
+            if not isinstance(exc, Exception):
+                raise
             raise DQNError("Optimizer step failed/non-finite state detected; agent must be rebuilt or restored") from exc
         self.optimizer_steps += 1
         synchronized = self.optimizer_steps % self.config.target_update_interval == 0
