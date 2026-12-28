@@ -59,6 +59,7 @@ dosyaları depoda olmadığı için gerçek SUMO entegrasyon testi yapılmadı.
 - [Çıkarım, metadata ve Halid soruları](docs/AI_INFERENCE_CONTRACT_PROPOSAL.md)
 - [AI-P4.2 bağımsız çıkarım sözleşmesi ve doğrulama](docs/AI_P4_2_INFERENCE.md)
 - [AI-P4.3 deney analizi ve istatistik sözleşmesi](docs/AI_P4_3_EXPERIMENT_ANALYSIS.md)
+- [AI-P4.4 CPU/MPS gerçek benchmark ve kaynak raporu](docs/AI_P4_4_PERFORMANCE_REPORT.md)
 - [Sınırlı geliştirme planı](docs/AI_DEVELOPMENT_PLAN.md)
 - [Gerçek kontroller ve teslim raporu](docs/AI_P0_REPORT.md)
 
@@ -152,3 +153,10 @@ kontrolcü karşılaştırmaları sunar. Yerel RNG ile bootstrap CI keşif amaç
 üç seed için küçük örnek uyarısı korunur. JSON/CSV yalnız yeni ve kaynak dışında
 uygun çıktı dizinine yazılır; başarısız/eksik kayıtlar korunur. Gerçek trafik
 sonucu veya ortak backend/CSV onayı değildir. [Şema, yöntemler ve test kaydı](docs/AI_P4_3_EXPERIMENT_ANALYSIS.md).
+
+AI-P4.4 `rl_engine.benchmark` mevcut adayla sınırlandırılmış CPU/MPS network,
+çıkarım servisi, artifact load ve optimizer sürelerini ölçer. Şema boyutu
+yapılandırmadan gelir; aynı ağırlık/girdiler, warm-up ve senkronizasyon kullanılır.
+Yeni/Git dışı veya ignored çıktı dizini zorunludur. Mevcut M2/128×128 adayında
+CPU daha düşük gecikme verdi; bu trafik başarısı veya başka cihaz kapasitesi
+iddiası değildir. [Gerçek ölçümler ve sınırlamalar](docs/AI_P4_4_PERFORMANCE_REPORT.md).
