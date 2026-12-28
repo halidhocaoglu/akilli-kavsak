@@ -126,3 +126,15 @@ Bu yardımcı backend API'si veya eğitilmiş trafik modeli değildir. Üretim
 artifact deposu, erişim/kimlik doğrulama, model kimliği/sürümü, yaşam döngüsü ve
 ortak metadata kabulü Halid ile kesinleşmelidir. Checksum güvenilir kaynak
 kanıtı sağlamaz. [Biçim ve güvenlik sınırları](AI_ARCHITECTURE.md#checkpoint-biçimi-güvenlik-ve-resume).
+
+## AI-P4.2 yerel Python uygulaması
+
+Yukarıdaki bölümler önceki fazların tarihsel önerileridir. AI-P4.2 artık
+`rl_engine.inference` altında `InferenceService`, `EncodedObservation`,
+`PredictionResult`, `ValidationContract` ve `ModelMetadata` tiplerini sağlar.
+Bu yerel sözleşme HTTP/JSON veya backend onayı değildir. `valid_actions` burada
+boolean ndarray maskesidir; indeks listesi alternatifi ve transport önceliği
+uygulanmadı. Gözlem önceden kodlanır/normalize edilir, tekrar dönüşüm yapılmaz.
+Kimlik/sürüm içerik SHA-256'sıdır; eksik eğitim kayıtları doldurulmaz.
+Ortak artifact doğrulaması ve eski loader wrapper'ı korunmuştur.
+[Kesin Python arayüzü, hatalar, güvenlik ve test kaydı](AI_P4_2_INFERENCE.md).

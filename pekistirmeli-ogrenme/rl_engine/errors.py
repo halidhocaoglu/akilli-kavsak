@@ -47,3 +47,15 @@ class CheckpointError(AIError, ValueError):
 
 class TrainingError(AIError, RuntimeError):
     """Training orchestration or experiment output failed."""
+
+
+class InferenceError(AIError, RuntimeError):
+    """Inference computation failed; no fallback action is produced."""
+
+
+class ModelNotLoadedError(InferenceError):
+    """An explicit successful model load is required."""
+
+
+class ModelLoadError(InferenceError):
+    """Model replacement failed; any previously loaded model remains intact."""

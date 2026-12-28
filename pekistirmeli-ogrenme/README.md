@@ -57,6 +57,7 @@ dosyaları depoda olmadığı için gerçek SUMO entegrasyon testi yapılmadı.
 - [Simülasyon sözleşmesi ve Meryem soruları](docs/AI_INTEGRATION_CONTRACT.md)
 - [Deney protokolü](docs/AI_EXPERIMENT_PROTOCOL.md)
 - [Çıkarım, metadata ve Halid soruları](docs/AI_INFERENCE_CONTRACT_PROPOSAL.md)
+- [AI-P4.2 bağımsız çıkarım sözleşmesi ve doğrulama](docs/AI_P4_2_INFERENCE.md)
 - [Sınırlı geliştirme planı](docs/AI_DEVELOPMENT_PLAN.md)
 - [Gerçek kontroller ve teslim raporu](docs/AI_P0_REPORT.md)
 
@@ -136,3 +137,10 @@ bit sonuç vaat edilmez. CLI yalnızca sentetik factory sunar.
 ignored'dır; Git içindeki ignored olmayan çıktı yolu reddedilir. Gözlem/eylem,
 ödül, kaynak kapatma, güvenli yükleme ve resume sınırları
 [AI-P4 mimarisindedir](docs/AI_ARCHITECTURE.md#ai-p4-eğitim-checkpoint-ve-deney-çıktıları).
+
+AI-P4.2 `rl_engine.inference.InferenceService` ile güvenilir inference-only
+artifact yükleme, şema sürümlü ve önceden kodlanmış gözlemden maskeli greedy
+tahmin ve izole model metadata'sı sunar. CPU/MPS açık seçilir; optimizer/replay
+oluşturulmaz. Dönen hedef faz taleptir; safety veya backend transport sözleşmesi
+uygulanmaz. Başarısız replacement önceki modeli korur. Girdi, lifecycle, güvenlik
+ve test kapsamı [AI-P4.2 belgesindedir](docs/AI_P4_2_INFERENCE.md).
