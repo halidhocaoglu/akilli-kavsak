@@ -4,10 +4,10 @@ from datetime import datetime, timezone
 import json
 import os
 from pathlib import Path
-import subprocess
 import tempfile
 
 from ..errors import TrainingError
+from ..output_paths import create_output_directory
 
 
 def timestamp() -> str:
@@ -16,25 +16,7 @@ def timestamp() -> str:
 
 class ExperimentWriter:
     def __init__(self, directory: Path, metadata: dict):
-        self.directory = Path(directory).resolve()
-        ancestor = self.directory
-        while not ancestor.exists():
-            ancestor = ancestor.parent
-        try:
-            git_directory = subprocess.run(["git", "-C", str(ancestor), "rev-parse", "--is-inside-git-dir"],
-                                           text=True, capture_output=True, timeout=5)
-            if git_directory.returncode == 0 and git_directory.stdout.strip() == "true":
-                raise TrainingError("Experiment output cannot be created inside Git metadata")
-            repository = subprocess.run(["git", "-C", str(ancestor), "rev-parse", "--show-toplevel"],
-                                        text=True, capture_output=True, timeout=5)
-            if repository.returncode == 0:
-                ignored = subprocess.run(["git", "-C", repository.stdout.strip(), "check-ignore", "-q", "--", str(self.directory)],
-                                         capture_output=True, timeout=5)
-                if ignored.returncode != 0:
-                    raise TrainingError("Experiment output inside a Git repository must be ignored")
-            self.directory.mkdir(parents=True, exist_ok=False)
-        except (OSError, subprocess.SubprocessError) as exc:
-            raise TrainingError(f"Cannot create exclusive experiment directory {self.directory}: {exc}") from exc
+        self.directory = create_output_directory(directory, TrainingError)
         self.write_json("run.json", {"started_at": timestamp(), **metadata})
 
     def write_json(self, name: str, value: dict) -> None:

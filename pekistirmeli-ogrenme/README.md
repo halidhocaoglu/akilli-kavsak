@@ -58,6 +58,7 @@ dosyaları depoda olmadığı için gerçek SUMO entegrasyon testi yapılmadı.
 - [Deney protokolü](docs/AI_EXPERIMENT_PROTOCOL.md)
 - [Çıkarım, metadata ve Halid soruları](docs/AI_INFERENCE_CONTRACT_PROPOSAL.md)
 - [AI-P4.2 bağımsız çıkarım sözleşmesi ve doğrulama](docs/AI_P4_2_INFERENCE.md)
+- [AI-P4.3 deney analizi ve istatistik sözleşmesi](docs/AI_P4_3_EXPERIMENT_ANALYSIS.md)
 - [Sınırlı geliştirme planı](docs/AI_DEVELOPMENT_PLAN.md)
 - [Gerçek kontroller ve teslim raporu](docs/AI_P0_REPORT.md)
 
@@ -144,3 +145,10 @@ tahmin ve izole model metadata'sı sunar. CPU/MPS açık seçilir; optimizer/rep
 oluşturulmaz. Dönen hedef faz taleptir; safety veya backend transport sözleşmesi
 uygulanmaz. Başarısız replacement önceki modeli korur. Girdi, lifecycle, güvenlik
 ve test kapsamı [AI-P4.2 belgesindedir](docs/AI_P4_2_INFERENCE.md).
+
+AI-P4.3 `rl_engine.analysis` altında sürümlü koşu kayıtları, yapılandırılabilir
+deney matrisi, bütünlük raporu, koşu düzeyinde özetler ve senaryo/seed eşli
+kontrolcü karşılaştırmaları sunar. Yerel RNG ile bootstrap CI keşif amaçlıdır;
+üç seed için küçük örnek uyarısı korunur. JSON/CSV yalnız yeni ve kaynak dışında
+uygun çıktı dizinine yazılır; başarısız/eksik kayıtlar korunur. Gerçek trafik
+sonucu veya ortak backend/CSV onayı değildir. [Şema, yöntemler ve test kaydı](docs/AI_P4_3_EXPERIMENT_ANALYSIS.md).
