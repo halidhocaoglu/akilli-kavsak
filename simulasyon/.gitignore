@@ -1,0 +1,4 @@
+# Yalnızca test tohumlarının (1, 2, 3) senaryoları depoda tutulur.
+# Diğerleri generate_scenarios --seeds ile üretilir.
+senaryolar/*
+!senaryolar/*_s[123].*

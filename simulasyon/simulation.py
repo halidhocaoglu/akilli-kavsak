@@ -6,11 +6,17 @@ Kullanım:
     state = sim.step()   # 1 saniye ilerletir, ortak formatta durum döndürür
     sim.stop()
 """
+import itertools
+
 import traci
+from traci.exceptions import FatalTraCIError
 
 from simulasyon.config import (
     LANE_IDS, SCENARIO_DIR, SCHEMA_VERSION, TRAFFIC_LIGHT_ID, phase_type,
 )
+
+# Her bağlantıya ayrı bir ad verir; eski bir bağlantıyla karışmaz
+_connection_numbers = itertools.count(1)
 
 
 class Simulation:
@@ -31,7 +37,7 @@ class Simulation:
                 "python -m simulasyon.generate_scenarios"
             )
         program = "sumo-gui" if self.gui else "sumo"
-        label = f"sim_{id(self)}"
+        label = f"sim_{next(_connection_numbers)}"
         command = [program, "-c", str(self.config_file), "--no-step-log"]
         if self.trip_file is not None:
             command += [
@@ -42,7 +48,11 @@ class Simulation:
             ]
         traci.start(command, label=label)
         self.connection = traci.getConnection(label)
-        return self.get_state()
+        try:
+            return self.get_state()
+        except BaseException:
+            self.stop()  # yarım kalan başlatmada SUMO açık kalmasın
+            raise
 
     def step(self):
         """Simülasyonu 1 saniye ilerletir ve yeni durumu döndürür."""
@@ -51,10 +61,13 @@ class Simulation:
         return self.get_state()
 
     def stop(self):
-        """SUMO'yu kapatır. Zaten kapalıysa bir şey yapmaz."""
-        if self.connection is not None:
-            self.connection.close()
-            self.connection = None
+        """SUMO'yu kapatır. Zaten kapalıysa veya çökmüşse sorun çıkarmaz."""
+        connection, self.connection = self.connection, None
+        if connection is not None:
+            try:
+                connection.close()
+            except (FatalTraCIError, OSError):
+                pass  # SUMO beklenmedik şekilde kapanmış, kapatılacak bağlantı yok
 
     def reset(self):
         """Aynı senaryoyu 0. saniyeden yeniden başlatır."""
@@ -86,10 +99,30 @@ class Simulation:
             },
         }
 
+    def set_phase(self, phase_index):
+        """Işığı verilen faza geçirir ve değiştirilene kadar orada tutar.
+
+        DİKKAT: Hiçbir güvenlik kontrolü yapmaz. Yalnızca SafetyLayer kullanmalı.
+        """
+        self._check_running()
+        light = self.connection.trafficlight
+        light.setPhase(TRAFFIC_LIGHT_ID, phase_index)
+        light.setPhaseDuration(TRAFFIC_LIGHT_ID, 1_000_000)
+
     def arrived_count(self):
         """Son saniyede yolculuğunu tamamlayan araç sayısı."""
         self._check_running()
         return self.connection.simulation.getArrivedNumber()
+
+    def road_count(self):
+        """Şu anda yolda olan araç sayısı."""
+        self._check_running()
+        return self.connection.vehicle.getIDCount()
+
+    def signal_state(self):
+        """12 hareketin gerçekten yanan ışıkları, örneğin 'GGrrrrGGrrrr'."""
+        self._check_running()
+        return self.connection.trafficlight.getRedYellowGreenState(TRAFFIC_LIGHT_ID)
 
     def pending_count(self):
         """Yol dolu olduğu için henüz simülasyona giremeyen araç sayısı."""

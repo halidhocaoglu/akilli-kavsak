@@ -29,19 +29,19 @@ def percentile(values, percent):
     return ordered[max(0, math.ceil(percent / 100 * len(ordered)) - 1)]
 
 
-def summarize(trips, queue_samples, throughput, not_entered):
-    """Ham ölçümleri tek satırlık sonuca çevirir."""
+def summarize(trips, queue_samples):
+    """Bekleme ve kuyruk ölçümlerini özetler."""
     waiting = [w for w, _ in trips]
     total = [w + e for w, e in trips]
     return {
         "vehicle_count": len(trips),
         "avg_waiting_time_s": round(sum(waiting) / len(waiting), 2),
+        "p95_waiting_time_s": round(percentile(waiting, 95), 2),
+        "max_waiting_time_s": round(max(waiting), 2),
         "avg_total_waiting_time_s": round(sum(total) / len(total), 2),
         "p95_total_waiting_time_s": round(percentile(total, 95), 2),
         "max_total_waiting_time_s": round(max(total), 2),
         # Sekiz şeritteki toplam kuyruğun zaman ortalaması ve en büyüğü
         "avg_queue_length": round(sum(queue_samples) / len(queue_samples), 2),
         "max_queue_length": max(queue_samples),
-        "throughput": throughput,
-        "not_entered_count": not_entered,
     }

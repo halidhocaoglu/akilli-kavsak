@@ -8,7 +8,9 @@ Aynı tohum her zaman aynı araçları üretir. Böylece bütün kontrol
 yöntemleri birebir aynı trafikle karşılaştırılır.
 
 Çalıştırma:  python -m simulasyon.generate_scenarios
+Başka tohumlar için:  python -m simulasyon.generate_scenarios --seeds 100-109 200-204
 """
+import argparse
 import json
 import random
 from pathlib import Path
@@ -84,13 +86,25 @@ def write_sumo_config(path, route_file, seed, end_s):
     )
 
 
+def parse_seeds(text):
+    """'5' -> [5], '100-103' -> [100, 101, 102, 103]"""
+    first, _, last = text.partition("-")
+    seeds = list(range(int(first), int(last or first) + 1))
+    if not seeds:
+        raise argparse.ArgumentTypeError(f"Geçersiz tohum aralığı: {text}")
+    return seeds
+
+
 def main():
     demand = json.loads(DEMAND_FILE.read_text(encoding="utf-8"))
+    parser = argparse.ArgumentParser(description="Trafik senaryoları üretir.")
+    parser.add_argument("--seeds", type=parse_seeds, nargs="+", default=[demand["test_seeds"]])
+    seeds = [seed for group in parser.parse_args().seeds for seed in group]
     end_s = demand["warmup_s"] + demand["measurement_s"]
     SCENARIO_DIR.mkdir(exist_ok=True)
 
     for scenario, flows in demand["scenarios"].items():
-        for seed in demand["test_seeds"]:
+        for seed in seeds:
             name = f"{scenario}_s{seed}"
             vehicles = generate_vehicles(scenario, seed, flows, demand["turn_ratios"], end_s)
             write_routes(SCENARIO_DIR / f"{name}.rou.xml", vehicles)
