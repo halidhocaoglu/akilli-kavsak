@@ -21,6 +21,10 @@ class ExperimentWriter:
         while not ancestor.exists():
             ancestor = ancestor.parent
         try:
+            git_directory = subprocess.run(["git", "-C", str(ancestor), "rev-parse", "--is-inside-git-dir"],
+                                           text=True, capture_output=True, timeout=5)
+            if git_directory.returncode == 0 and git_directory.stdout.strip() == "true":
+                raise TrainingError("Experiment output cannot be created inside Git metadata")
             repository = subprocess.run(["git", "-C", str(ancestor), "rev-parse", "--show-toplevel"],
                                         text=True, capture_output=True, timeout=5)
             if repository.returncode == 0:
@@ -34,6 +38,8 @@ class ExperimentWriter:
         self.write_json("run.json", {"started_at": timestamp(), **metadata})
 
     def write_json(self, name: str, value: dict) -> None:
+        if not isinstance(name, str) or Path(name).name != name or "\\" in name or Path(name).suffix != ".json":
+            raise TrainingError("JSON output requires a plain .json filename inside the owned directory")
         data = json.dumps(value, ensure_ascii=False, indent=2, allow_nan=False) + "\n"
         temporary = None
         try:

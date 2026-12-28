@@ -293,7 +293,8 @@ def restore_agent(state: dict, setup) -> DQNAgent:
                 value = values[key]
                 if not isinstance(value, torch.Tensor) or value.shape != parameter.shape or value.dtype != parameter.dtype or not bool(torch.isfinite(value).all()):
                     raise CheckpointError("Invalid Adam moment")
-            if bool((values["exp_avg_sq"] < 0).any()) or not isinstance(values["step"], torch.Tensor) or values["step"].numel() != 1 or values["step"].item() != state["optimizer_steps"]:
+            step = values["step"]
+            if bool((values["exp_avg_sq"] < 0).any()) or not isinstance(step, torch.Tensor) or step.ndim != 0 or step.dtype not in (torch.float32, torch.float64) or not bool(torch.isfinite(step)) or step.item() != state["optimizer_steps"]:
                 raise CheckpointError("Invalid Adam step/second moment")
         rng = np.random.default_rng()
         rng.bit_generator.state = deepcopy(state["exploration_rng_state"])

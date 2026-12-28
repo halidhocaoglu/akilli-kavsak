@@ -197,6 +197,13 @@ class ObservationSchema:
             raise ObservationError("Observation values must be finite")
         if not self.make_space().contains(values):
             raise ObservationError("Observation values exceed configured feature bounds")
+        offset = 0
+        for feature in self.features:
+            if feature.encoding == "one_hot":
+                group = values[offset:offset + feature.dimension]
+                if not np.all((group == 0) | (group == 1)) or np.count_nonzero(group) != 1:
+                    raise ObservationError("Observation one-hot group must contain exactly one 1 and otherwise 0")
+            offset += feature.dimension
         return values.copy()
 
     def encode(self, observation: Observation) -> np.ndarray:

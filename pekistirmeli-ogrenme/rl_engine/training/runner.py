@@ -12,6 +12,7 @@ from ..dqn.agent import DQNAgent
 from ..dqn.replay import ReplayTransition
 from ..environment import EpisodeContext, TrafficSignalEnv
 from ..errors import CheckpointError, ConfigurationError, TrainingError
+from ..rewards import CandidateWeightedReward
 from .checkpoint import (capture_rng, git_metadata, isolated_rng, load_artifact, restore_agent,
                          restore_rng, save_artifact, software_versions, validate_provenance,
                          validate_rng, validate_validation, validate_weights)
@@ -43,9 +44,14 @@ class Trainer:
         try:
             if not isinstance(env, TrafficSignalEnv) or env.context != context or env.scenario != scenario or env.schema.to_metadata() != self.agent.schema.to_metadata() or env.actions.to_metadata() != self.agent.actions.to_metadata() or env.config != self.setup.ai or env.reward.is_synthetic != self.config.is_synthetic:
                 raise TrainingError("Factory must return a fresh compatible TrafficSignalEnv in the requested context")
-        except BaseException:
+            if not isinstance(env.reward, CandidateWeightedReward) or env.reward.config != self.setup.candidate.reward:
+                raise TrainingError("Factory reward configuration must match the declared candidate")
+        except BaseException as error:
             if callable(getattr(env, "close", None)):
-                env.close()
+                try:
+                    env.close()
+                except BaseException as cleanup_error:
+                    raise BaseExceptionGroup("Factory validation and environment cleanup both failed", [error, cleanup_error]) from None
             raise
         return env
 
@@ -55,16 +61,26 @@ class Trainer:
                  ("scenario", scenario), ("seed", seed), ("context", context.value))):
             raise TrainingError("Environment information disagrees with run context/seed/synthetic label")
 
-    def _final_transition(self, observation, action, reward, returned, terminated, truncated, info, mask, *, forced):
+    def _step_payload(self, returned, terminated, truncated, info, *, scenario, seed, context):
         if type(terminated) is not bool or type(truncated) is not bool:
             raise TrainingError("Environment end flags must be booleans")
         done = terminated or truncated
-        if info.get("next_observation_source") == "reset":
-            raise TrainingError("Reset observation cannot enter replay")
+        if not isinstance(info, dict):
+            raise TrainingError("Environment step information must be a dictionary")
         if "final_observation" in info or info.get("autoreset", False):
             if not done or "final_observation" not in info or not isinstance(info.get("final_info"), dict):
                 raise TrainingError("Auto-reset requires explicit final_observation and final_info")
             returned, info = info["final_observation"], info["final_info"]
+        if info.get("next_observation_source") not in (None, "step", "final"):
+            raise TrainingError("Reset/unsupported observation source cannot enter replay")
+        self._check_info(info, scenario, seed, context)
+        return returned, info
+
+    def _final_transition(self, observation, action, reward, returned, terminated, truncated, info, mask, *, forced):
+        scenario, seed = self.config.training_pairs[self.progress["schedule_cursor"] % len(self.config.training_pairs)]
+        returned, info = self._step_payload(returned, terminated, truncated, info, scenario=scenario,
+                                            seed=seed, context=EpisodeContext.TRAINING)
+        done = terminated or truncated
         if info.get("requested_action_index") != action:
             raise TrainingError("Step feedback must preserve the selected/requested action index")
         if truncated and not terminated:
@@ -94,7 +110,8 @@ class Trainer:
                         for length in range(1, self.config.max_episode_steps + 1):
                             action = self.agent.predict(observation, info["action_mask"])
                             observation, reward, terminated, truncated, info = env.step(action)
-                            self._check_info(info, scenario, seed, EpisodeContext.VALIDATION)
+                            observation, info = self._step_payload(observation, terminated, truncated, info,
+                                                scenario=scenario, seed=seed, context=EpisodeContext.VALIDATION)
                             total += reward
                             if terminated or truncated:
                                 break
@@ -243,8 +260,11 @@ class Trainer:
                 return result
             except BaseException as exc:
                 # A partial failed/interrupted episode is never advertised as resumable.
-                self.writer.event("interrupted" if isinstance(exc, KeyboardInterrupt) else "failed",
-                                  error=type(exc).__name__, message=str(exc), **self.progress)
+                try:
+                    self.writer.event("interrupted" if isinstance(exc, KeyboardInterrupt) else "failed",
+                                      error=type(exc).__name__, message=str(exc), **self.progress)
+                except BaseException as logging_error:
+                    raise BaseExceptionGroup("Training and failure logging both failed", [exc, logging_error]) from None
                 raise
 
     def _train_episode(self):
@@ -257,10 +277,11 @@ class Trainer:
             for length in range(1, self.config.max_episode_steps + 1):
                 action = self.agent.select_action(observation, info["action_mask"])
                 returned, reward, terminated, truncated, next_info = env.step(action)
-                self._check_info(next_info, scenario, seed, EpisodeContext.TRAINING)
                 forced = length == self.config.max_episode_steps or self.progress["environment_steps"] + 1 >= self.config.max_environment_steps
                 transition = self._final_transition(observation, action, reward, returned, terminated, truncated, next_info,
                                                     info["action_mask"], forced=forced)
+                if "final_observation" in next_info or next_info.get("autoreset", False):
+                    next_info = next_info["final_info"]
                 self.agent.remember(transition, requested_action_index=action)
                 self.progress["environment_steps"] += 1
                 total += reward
@@ -276,7 +297,7 @@ class Trainer:
                                       applied_target_green_phase=next_info["applied_target_green_phase"],
                                       optimization=last_metrics if last_metrics and last_metrics["optimizer_step"] == self.agent.optimizer_steps and step % self.config.optimize_every_steps == 0 else None,
                                       is_synthetic=self.config.is_synthetic)
-                observation, info = returned, next_info
+                observation, info = transition.next_observation, next_info
                 if transition.terminated or transition.truncated:
                     break
         self.progress["completed_episodes"] += 1
